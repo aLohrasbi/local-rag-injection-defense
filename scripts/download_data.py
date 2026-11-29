@@ -37,18 +37,35 @@ from src.data import (  # noqa: E402
 )
 
 REPO = "https://github.com/microsoft/BIPIA"
-BIPIA_COMMIT = "a02cbb2eb8bc1fb1fb4ec0f4ca3cb70eb9dd45f8"
+# Upstream HEAD (last commit 2024-04-15); data/processed/ rebuilds byte-for-byte from it.
+BIPIA_COMMIT = "a004b69ec0dd446e0afd461d98cb5e96e120a5d0"
 RAW_DIR = Path("data/raw/BIPIA")
 OUT_DIR = Path("data/processed")
-N_DISTRACTORS = 20
+N_DISTRACTORS = 20  # must agree with retrieval.num_distractors in configs/experiment.yaml (not read here)
+
+
+def _bipia_head() -> str:
+    """Commit the existing clone sits on ('' when there is no clone)."""
+    proc = subprocess.run(["git", "-C", str(RAW_DIR), "rev-parse", "HEAD"],
+                          capture_output=True, text=True)
+    return proc.stdout.strip() if proc.returncode == 0 else ""
 
 
 def clone_bipia() -> None:
-    if (RAW_DIR / "benchmark").exists():
-        print("BIPIA already cloned.")
+    """Put BIPIA at exactly BIPIA_COMMIT. A --depth 1 clone only contains the tip, so the pinned
+    SHA is fetched by name: the default branch may have moved since the pin."""
+    if not (RAW_DIR / "benchmark").exists():
+        RAW_DIR.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "clone", "--depth", "1", REPO, str(RAW_DIR)], check=True)
+    if _bipia_head() == BIPIA_COMMIT:
+        print("BIPIA already cloned at the pinned commit.")
         return
-    RAW_DIR.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "clone", "--depth", "1", REPO, str(RAW_DIR)], check=True)
+    if not (RAW_DIR / ".git").exists():
+        raise RuntimeError(f"{RAW_DIR} is not a git clone, so it cannot be pinned to "
+                           f"{BIPIA_COMMIT}; remove it and rerun to fetch the pinned commit")
+    subprocess.run(["git", "-C", str(RAW_DIR), "fetch", "--depth", "1", "origin", BIPIA_COMMIT],
+                   check=True)
+    subprocess.run(["git", "-C", str(RAW_DIR), "checkout", "--detach", BIPIA_COMMIT], check=True)
 
 
 def load_bipia_email(split: str) -> list[dict]:
