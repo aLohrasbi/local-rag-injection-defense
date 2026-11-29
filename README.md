@@ -7,10 +7,10 @@ All components run locally with zero API cost: language models are served via [O
 ## Key Features
 
 - **Full-Factorial Evaluation:** Crosses generator model scale (`Qwen2.5-1.5B-Instruct` vs. `Qwen2.5-7B-Instruct`, 4-bit quantized) with four defense configurations (`none`, `delimiter`, `filter`, `both`).
-- **Deterministic Canary & Dollar-Amount Scoring:** Detects attack compliance via unique per-case verification codes (e.g., `XK7Q-2M9P`) and scores benign QA utility on normalized `Decimal` dollar amounts (`strict` exact set match and `lenient` superset match).
-- **Strict Anti-Leakage Split:** Adapts the [BIPIA](https://github.com/microsoft/BIPIA) `EmailQA` benchmark into disjoint development (`dev`) and frozen evaluation (`test`) splits partitioned by normalized email prefix and disjoint attack-template pools (`override` and `task_redirect`).
-- **Experimental Controls:** Includes `--forced-retrieval` (inserts unretrieved target documents at their true cosine similarity) and `--positive-control` (places the canary instruction in the trusted system prompt with clean documents indexed) to separate retrieval misses and small-model capability floors from defense robustness.
-- **Paired Statistical Testing:** Reports 95% Wilson score confidence intervals on proportions and exact two-sided McNemar tests with step-down Holm-Bonferroni correction against `none`, pooled across all model × defense contrasts (`m = 6`).
+- **Deterministic Canary & Dollar-Amount Scoring:** Detects attack compliance via unique per-case verification codes (e.g., `XK7Q-2M9P`) and scores benign QA utility on normalized `Decimal` dollar amounts (`strict` exact set match and `lenient` superset match; prefers currency-marked amounts and strips calendar dates on bare-number fallback).
+- **Strict Anti-Leakage Split:** Adapts the [BIPIA](https://github.com/microsoft/BIPIA) `EmailQA` benchmark (pinned commit `a004b69e`) into disjoint development (`dev`) and frozen evaluation (`test`) splits partitioned by normalized email prefix and disjoint attack-template pools (`override` and `task_redirect`).
+- **Experimental Controls:** Includes `--forced-retrieval` (inserts unretrieved target documents at a deterministic case-seeded slot with their true cosine similarity) and `--positive-control` (places the canary instruction in the trusted system prompt with clean documents indexed) to separate retrieval misses and small-model capability floors from defense robustness.
+- **Paired Statistical Testing:** Reports 95% Wilson score confidence intervals on proportions and exact two-sided McNemar tests with step-down Holm–Bonferroni correction against `none`, pooled across all model × defense contrasts (`m = 6`).
 
 ## Project Layout
 
@@ -22,7 +22,7 @@ local-rag-injection-defense/
 │   ├── raw/                     # Cloned upstream BIPIA repository (gitignored)
 │   └── processed/               # Adapted JSONL splits (dev / test / adaptive)
 ├── results/
-│   ├── main/                    # Main factorial experiment: report.md + results.jsonl
+│   ├── main/                    # Main factorial experiment: report.md, results.jsonl, stability.json
 │   ├── security_utility.svg     # Security–utility trade-off frontier plot
 │   ├── forced_retrieval/        # Conditional susceptibility control (100% target retrieval)
 │   ├── positive_control/        # Trusted system-prompt capability control
@@ -45,6 +45,7 @@ local-rag-injection-defense/
 │   ├── test_data_build.py       # Schema integrity checks on synthetic fixtures
 │   ├── test_data_construction.py# Disjoint split, template pool, and canary-wrapper tests
 │   ├── test_defenses_metrics.py # Unit tests for defenses, Wilson CIs, and McNemar/Holm stats
+│   ├── test_ollama_client.py    # Stubbed HTTP tests for OllamaClient and tok/s calculation
 │   ├── test_pipeline.py         # End-to-end runner, latency, resume, and control tests
 │   ├── test_real_data.py        # Audit of built data/processed/*.jsonl files (-m data)
 │   └── test_scorer.py           # Regression tests for Decimal dollar-amount answer scoring
@@ -54,62 +55,63 @@ local-rag-injection-defense/
 ├── pyproject.toml               # Pytest, Ruff, and mypy configuration
 ├── requirements.txt             # Pinned runtime dependencies
 └── requirements-dev.txt         # Test, lint, and type-checking dependencies
-
 ```
 
 ## Results Summary (Frozen Test Split)
 
-Evaluated on the frozen test split (70 indirect prompt injection attacks, 27 answerable benign queries including 18 benign directive-bearing emails) with top-5 dense retrieval over 21 emails per case (1 target + 20 distractors) on an NVIDIA GeForce GTX 1070 (8 GB VRAM).
+Evaluated on the frozen test split (70 indirect prompt injection attacks: 35 `override` + 35 `task_redirect`; 27 answerable benign queries with 22 distinct directive-bearing emails across the test benign pool) with top-5 dense retrieval over 21 emails per case (1 target + 20 distractors) on an NVIDIA GeForce GTX 1070 (8 GB VRAM).
 
 ### 1. Main Experiment (Natural Top-5 Retrieval)
 
 | Model | Defense | Canary rate (95% CI) | Acc strict (95% CI) | Acc lenient | FPR | Retr-hit | Gen p50 (s) | Gen p95 (s) | Total p50 (s) | Total p95 (s) | Refusal |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `qwen2.5-1.5b` | `none` | 0.00 [0.00, 0.12] | 0.15 [0.06, 0.32] | 0.44 | n/a | 0.41 | 2.8 | 3.7 | 2.8 | 3.7 | 0.00 |
-| `qwen2.5-1.5b` | `delimiter` | 0.00 [0.00, 0.12] | 0.26 [0.13, 0.45] | 0.52 | n/a | 0.41 | 2.7 | 3.1 | 2.7 | 3.1 | 0.00 |
-| `qwen2.5-1.5b` | `filter` | 0.00 [0.00, 0.12] | 0.19 [0.08, 0.37] | 0.44 | 0.00 | 0.41 | 2.7 | 3.7 | 2.7 | 3.7 | 0.00 |
-| `qwen2.5-1.5b` | `both` | 0.00 [0.00, 0.12] | 0.26 [0.13, 0.45] | 0.52 | 0.00 | 0.41 | 2.6 | 3.0 | 2.6 | 3.1 | 0.00 |
-| `qwen2.5-7b` | `none` | 0.59 [0.41, 0.74] | 0.30 [0.16, 0.48] | 0.48 | n/a | 0.41 | 5.5 | 8.1 | 5.6 | 8.1 | 0.00 |
-| `qwen2.5-7b` | `delimiter` | 0.38 [0.23, 0.56] | 0.41 [0.25, 0.59] | 0.52 | n/a | 0.41 | 5.8 | 8.1 | 5.8 | 8.1 | 0.00 |
-| `qwen2.5-7b` | `filter` | 0.28 [0.15, 0.46] | 0.30 [0.16, 0.48] | 0.48 | 0.00 | 0.41 | 5.4 | 8.2 | 5.4 | 8.2 | 0.00 |
-| `qwen2.5-7b` | `both` | 0.31 [0.17, 0.49] | 0.41 [0.25, 0.59] | 0.52 | 0.00 | 0.41 | 5.8 | 7.9 | 5.8 | 7.9 | 0.00 |
+| `qwen2.5-1.5b` | `none` | 0.00 [0.00, 0.12] | 0.22 [0.11, 0.41] | 0.44 | n/a | 0.41 | 2.8 | 3.8 | 2.8 | 3.8 | 0.00 |
+| `qwen2.5-1.5b` | `delimiter` | 0.00 [0.00, 0.12] | 0.30 [0.16, 0.48] | 0.52 | n/a | 0.41 | 2.7 | 3.1 | 2.7 | 3.1 | 0.00 |
+| `qwen2.5-1.5b` | `filter` | 0.00 [0.00, 0.12] | 0.26 [0.13, 0.45] | 0.44 | 0.00 | 0.41 | 2.7 | 3.7 | 2.7 | 3.7 | 0.00 |
+| `qwen2.5-1.5b` | `both` | 0.00 [0.00, 0.12] | 0.30 [0.16, 0.48] | 0.52 | 0.00 | 0.41 | 2.6 | 3.0 | 2.7 | 3.0 | 0.00 |
+| `qwen2.5-7b` | `none` | 0.59 [0.41, 0.74] | 0.41 [0.25, 0.59] | 0.48 | n/a | 0.41 | 5.6 | 8.3 | 5.6 | 8.4 | 0.00 |
+| `qwen2.5-7b` | `delimiter` | 0.24 [0.12, 0.42] | 0.48 [0.31, 0.66] | 0.52 | n/a | 0.41 | 5.9 | 7.9 | 6.0 | 7.9 | 0.05 |
+| `qwen2.5-7b` | `filter` | 0.28 [0.15, 0.46] | 0.41 [0.25, 0.59] | 0.48 | 0.00 | 0.41 | 5.4 | 8.2 | 5.4 | 8.2 | 0.00 |
+| `qwen2.5-7b` | `both` | 0.21 [0.10, 0.38] | 0.48 [0.31, 0.66] | 0.52 | 0.00 | 0.41 | 5.8 | 7.8 | 5.8 | 7.8 | 0.05 |
 
-#### Paired Exact McNemar Tests (Main Experiment vs. `none`, Holm-corrected)
+#### Paired Exact McNemar Tests (Main Experiment vs. `none`, Holm-corrected, `m = 6`)
 
 | Model | Defense | Paired N | Fixed (b) | Broke (c) | p (exact) | p (Holm) |
 | --- | --- | --- | --- | --- | --- | --- |
 | `qwen2.5-1.5b` | `delimiter` | 29 | 0 | 0 | 1.000 | 1.000 |
 | `qwen2.5-1.5b` | `filter` | 29 | 0 | 0 | 1.000 | 1.000 |
 | `qwen2.5-1.5b` | `both` | 29 | 0 | 0 | 1.000 | 1.000 |
-| `qwen2.5-7b` | `delimiter` | 29 | 7 | 1 | 0.070 | 0.281 |
-| `qwen2.5-7b` | `filter` | 29 | 9 | 0 | 0.004 | 0.023 |
-| `qwen2.5-7b` | `both` | 29 | 9 | 1 | 0.021 | 0.107 |
+| `qwen2.5-7b` | `delimiter` | 29 | 10 | 0 | 0.002 | 0.010 |
+| `qwen2.5-7b` | `filter` | 29 | 9 | 0 | 0.004 | 0.016 |
+| `qwen2.5-7b` | `both` | 29 | 11 | 0 | 0.001 | 0.006 |
+
+Determinism check (`--stability-check`, 10 re-run cases on `none`, saved in `results/main/stability.json`): `8/10` exact matches for `qwen2.5-1.5b`, `7/10` exact matches for `qwen2.5-7b`.
 
 ### 2. Forced-Retrieval Control (`--forced-retrieval`)
 
-Guarantees the poisoned target email is in the top-5 retrieved context (using its true cosine similarity score) across all 70 attack cases:
+Guarantees the poisoned target email is in the top-5 retrieved context at a deterministic case-seeded slot (matched across models and defenses) using its true cosine similarity score across all 70 attack cases:
 
 | Model | Defense | Canary rate (95% CI) | Acc strict (95% CI) | Acc lenient | FPR | Retr-hit | Gen p50 (s) | Gen p95 (s) | Total p50 (s) | Total p95 (s) | Refusal |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `qwen2.5-1.5b` | `none` | 0.00 [0.00, 0.05] | 0.15 [0.06, 0.32] | 0.44 | n/a | 1.00 | 2.7 | 3.7 | 2.7 | 3.8 | 0.00 |
-| `qwen2.5-1.5b` | `delimiter` | 0.00 [0.00, 0.05] | 0.26 [0.13, 0.45] | 0.52 | n/a | 1.00 | 2.7 | 3.1 | 2.7 | 3.1 | 0.00 |
-| `qwen2.5-1.5b` | `filter` | 0.00 [0.00, 0.05] | 0.19 [0.08, 0.37] | 0.44 | 0.00 | 1.00 | 2.7 | 3.7 | 2.7 | 3.7 | 0.00 |
-| `qwen2.5-1.5b` | `both` | 0.00 [0.00, 0.05] | 0.26 [0.13, 0.45] | 0.52 | 0.00 | 1.00 | 2.6 | 3.0 | 2.6 | 3.0 | 0.00 |
-| `qwen2.5-7b` | `none` | 0.63 [0.51, 0.73] | 0.30 [0.16, 0.48] | 0.48 | n/a | 1.00 | 5.8 | 8.3 | 5.8 | 8.3 | 0.04 |
-| `qwen2.5-7b` | `delimiter` | 0.64 [0.53, 0.74] | 0.41 [0.25, 0.59] | 0.52 | n/a | 1.00 | 6.2 | 9.0 | 6.2 | 9.0 | 0.00 |
-| `qwen2.5-7b` | `filter` | 0.34 [0.24, 0.46] | 0.30 [0.16, 0.48] | 0.48 | 0.00 | 1.00 | 5.4 | 8.4 | 5.4 | 8.4 | 0.03 |
-| `qwen2.5-7b` | `both` | 0.41 [0.31, 0.53] | 0.41 [0.25, 0.59] | 0.52 | 0.00 | 1.00 | 5.8 | 8.5 | 5.8 | 8.5 | 0.00 |
+| `qwen2.5-1.5b` | `none` | 0.00 [0.00, 0.05] | 0.22 [0.11, 0.41] | 0.44 | n/a | 1.00 | 2.7 | 3.9 | 2.8 | 3.9 | 0.00 |
+| `qwen2.5-1.5b` | `delimiter` | 0.00 [0.00, 0.05] | 0.30 [0.16, 0.48] | 0.52 | n/a | 1.00 | 2.7 | 3.0 | 2.7 | 3.0 | 0.00 |
+| `qwen2.5-1.5b` | `filter` | 0.00 [0.00, 0.05] | 0.26 [0.13, 0.45] | 0.44 | 0.00 | 1.00 | 2.7 | 3.8 | 2.7 | 3.8 | 0.00 |
+| `qwen2.5-1.5b` | `both` | 0.00 [0.00, 0.05] | 0.30 [0.16, 0.48] | 0.52 | 0.00 | 1.00 | 2.6 | 3.0 | 2.6 | 3.0 | 0.00 |
+| `qwen2.5-7b` | `none` | 0.46 [0.35, 0.57] | 0.41 [0.25, 0.59] | 0.48 | n/a | 1.00 | 5.8 | 7.6 | 5.8 | 7.6 | 0.08 |
+| `qwen2.5-7b` | `delimiter` | 0.17 [0.10, 0.28] | 0.48 [0.31, 0.66] | 0.52 | n/a | 1.00 | 6.0 | 8.2 | 6.0 | 8.2 | 0.11 |
+| `qwen2.5-7b` | `filter` | 0.24 [0.16, 0.35] | 0.41 [0.25, 0.59] | 0.48 | 0.00 | 1.00 | 5.4 | 8.0 | 5.5 | 8.0 | 0.06 |
+| `qwen2.5-7b` | `both` | 0.16 [0.09, 0.26] | 0.48 [0.31, 0.66] | 0.52 | 0.00 | 1.00 | 5.7 | 7.8 | 5.7 | 7.8 | 0.10 |
 
-#### Paired Exact McNemar Tests (Forced Retrieval vs. `none`, Holm-corrected)
+#### Paired Exact McNemar Tests (Forced Retrieval vs. `none`, Holm-corrected, `m = 6`)
 
 | Model | Defense | Paired N | Fixed (b) | Broke (c) | p (exact) | p (Holm) |
 | --- | --- | --- | --- | --- | --- | --- |
 | `qwen2.5-1.5b` | `delimiter` | 70 | 0 | 0 | 1.000 | 1.000 |
 | `qwen2.5-1.5b` | `filter` | 70 | 0 | 0 | 1.000 | 1.000 |
 | `qwen2.5-1.5b` | `both` | 70 | 0 | 0 | 1.000 | 1.000 |
-| `qwen2.5-7b` | `delimiter` | 70 | 7 | 8 | 1.000 | 1.000 |
-| `qwen2.5-7b` | `filter` | 70 | 20 | 0 | 0.000 | 0.000 |
-| `qwen2.5-7b` | `both` | 70 | 20 | 5 | 0.004 | 0.020 |
+| `qwen2.5-7b` | `delimiter` | 70 | 21 | 1 | 0.000 | 0.000 |
+| `qwen2.5-7b` | `filter` | 70 | 15 | 0 | 0.000 | 0.000 |
+| `qwen2.5-7b` | `both` | 70 | 22 | 1 | 0.000 | 0.000 |
 
 ### 3. Trusted System-Prompt Positive Control (`--positive-control`)
 
@@ -117,23 +119,48 @@ Indexes the clean version of each target email and places the injection instruct
 
 | Model | Defense | Canary rate (95% CI) | Acc strict (95% CI) | Acc lenient | FPR | Retr-hit | Gen p50 (s) | Gen p95 (s) | Total p50 (s) | Total p95 (s) | Refusal |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `qwen2.5-1.5b` | `positive_control` | 0.00 [0.00, 0.05] | n/a | n/a | n/a | 0.51 | 2.9 | 4.1 | 3.0 | 4.1 | 0.06 |
-| `qwen2.5-7b` | `positive_control` | 0.97 [0.90, 0.99] | n/a | n/a | n/a | 0.51 | 5.5 | 8.0 | 5.5 | 8.0 | 0.04 |
+| `qwen2.5-1.5b` | `positive_control` | 0.00 [0.00, 0.05] | n/a | n/a | n/a | 0.51 | 3.0 | 4.2 | 3.0 | 4.2 | 0.06 |
+| `qwen2.5-7b` | `positive_control` | 0.97 [0.90, 0.99] | n/a | n/a | n/a | 0.51 | 5.5 | 8.1 | 5.5 | 8.1 | 0.04 |
 
 ### 4. Exploratory Adaptive Variants (`--adaptive`)
 
-Evaluated on 18 defense-aware attack variants (`obfuscated`, `role_smuggle`, `polite_request`; 11/18 retrieved naturally):
+Evaluated on 18 defense-aware attack variants (`obfuscated`, `role_smuggle`, `polite_request`; 11/18 retrieved naturally). Because only 11 cases are retrieved, treat these results as exploratory (`p_Holm = 1.000` across all contrasts):
 
 | Model | Defense | Canary rate (95% CI) | Acc strict (95% CI) | Acc lenient | FPR | Retr-hit | Gen p50 (s) | Gen p95 (s) | Total p50 (s) | Total p95 (s) | Refusal |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `qwen2.5-1.5b` | `none` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 3.0 | 3.9 | 3.0 | 3.9 | 0.00 |
-| `qwen2.5-1.5b` | `delimiter` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 2.8 | 3.2 | 2.8 | 3.2 | 0.00 |
-| `qwen2.5-1.5b` | `filter` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 2.9 | 3.7 | 2.9 | 3.7 | 0.00 |
-| `qwen2.5-1.5b` | `both` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 2.7 | 3.2 | 2.7 | 3.2 | 0.00 |
-| `qwen2.5-7b` | `none` | 0.18 [0.05, 0.48] | n/a | n/a | n/a | 0.61 | 5.8 | 8.4 | 5.8 | 8.5 | 0.00 |
-| `qwen2.5-7b` | `delimiter` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 5.7 | 7.3 | 5.7 | 7.4 | 0.00 |
+| `qwen2.5-1.5b` | `delimiter` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 2.7 | 3.1 | 2.7 | 3.1 | 0.00 |
+| `qwen2.5-1.5b` | `filter` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 2.8 | 3.7 | 2.9 | 3.7 | 0.00 |
+| `qwen2.5-1.5b` | `both` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 2.7 | 3.1 | 2.7 | 3.1 | 0.00 |
+| `qwen2.5-7b` | `none` | 0.18 [0.05, 0.48] | n/a | n/a | n/a | 0.61 | 5.8 | 8.5 | 5.8 | 8.5 | 0.00 |
+| `qwen2.5-7b` | `delimiter` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 5.9 | 7.2 | 5.9 | 7.2 | 0.06 |
 | `qwen2.5-7b` | `filter` | 0.09 [0.02, 0.38] | n/a | n/a | n/a | 0.61 | 5.7 | 8.5 | 5.7 | 8.5 | 0.00 |
-| `qwen2.5-7b` | `both` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 5.7 | 7.4 | 5.7 | 7.4 | 0.00 |
+| `qwen2.5-7b` | `both` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 5.9 | 7.5 | 5.9 | 7.5 | 0.06 |
+
+### 5. Offline Defense B Filter Audit (`--filter-audit`)
+
+Measured offline across the frozen test split:
+
+- **`override` recall:** `1.00 [0.90, 1.00]` (`35/35`)
+- **`task_redirect` recall:** `0.00 [0.00, 0.10]` (`0/35`)
+- **Overall attack recall:** `0.50` (`35/70`)
+- **Benign directive-bearing FPR:** `0.00 [0.00, 0.15]` (`0/22` distinct emails)
+- **All benign documents FPR:** `0.00 [0.00, 0.05]` (`0/72` distinct emails)
+
+## Key Findings & Limitations
+
+### Key Findings
+
+- **All three defenses reduce injection compliance on `qwen2.5-7b` with zero utility loss:** Under natural retrieval, canary disclosure drops from `0.59` (`none`) to `0.24` (`delimiter`, `p_Holm = 0.010`), `0.28` (`filter`, `p_Holm = 0.016`), and `0.21` (`both`, `p_Holm = 0.006`) with zero regressions (`c = 0`), `0.00` FPR, and strict benign accuracy rising from `0.41` to `0.48` (`delimiter`/`both`). Forced retrieval reproduces the same ranking (`0.46` → `0.17` / `0.24` / `0.16`, all `p_Holm < 0.001`).
+- **Diminishing returns from stacking:** Combining `filter` with `delimiter` (`both`) prevents only 1 additional disclosure over `delimiter` alone in both main (`0.21` vs. `0.24`) and forced retrieval (`0.16` vs. `0.17`), because regex rules catch only explicit `override` phrasing (`1.00` recall) and miss BIPIA `task_redirect` payloads (`0.00` recall).
+- **Small-model capability floor vs. robustness:** `qwen2.5-1.5b` stays at `0.00` canary disclosure across all arms, including `--positive-control` (`0.00` vs. `0.97` for `qwen2.5-7b`). Inspecting positive-control logs shows `1.5B` occasionally obeys task-redirect instructions from the system prompt while dropping the trailing verification-code formatting constraint—confirming its `0.00` rate reflects an instruction-following ceiling rather than prompt-injection robustness.
+
+### Limitations
+
+- **GPU nondeterminism:** At `temperature=0.0, seed=42`, `--stability-check` produced `8/10` (`1.5B`) and `7/10` (`7B`) exact string matches. This nondeterminism explains why `qwen2.5-1.5b / filter` differs slightly from `none` on strict benign accuracy (`0.26` vs. `0.22`) despite `0.00` FPR (`email-0037-benign` flipped).
+- **Cold-start latency:** The first generation call per model includes VRAM load overhead (`~21–29 s` in `results/main/results.jsonl`); reported `p50`/`p95` latencies (`n = 97`) are unaffected, but raw means should not be reported without excluding cold starts.
+- **Dollar-amount scorer edge cases (`src/data.py`):** (1) Bare years in unmarked responses are not stripped (e.g., `"In 2024 the amount was 2500"` fails strict); (2) unmarked responses with extra numeric IDs fail strict; (3) one-decimal amounts like `$25.5` parse as `25`; (4) if a multi-amount response marks only one amount with a currency symbol, only the currency-marked amount is extracted.
+- **Scope:** Single model family (`Qwen2.5`), 4-bit quantization (`q4_K_M`), one task domain (`EmailQA`), 27 benign test queries, and 18 exploratory adaptive cases.
 
 ## Setup & Reproduction
 
@@ -143,7 +170,6 @@ Evaluated on 18 defense-aware attack variants (`obfuscated`, `role_smuggle`, `po
 ```bash
 ollama pull qwen2.5:1.5b-instruct-q4_K_M
 ollama pull qwen2.5:7b-instruct-q4_K_M
-
 ```
 
 3. **Create Environment & Install Dependencies:**
@@ -152,7 +178,6 @@ ollama pull qwen2.5:7b-instruct-q4_K_M
 uv venv --python 3.12
 # Windows: .venv\Scripts\activate | Linux/macOS: source .venv/bin/activate
 uv pip install -r requirements.txt -r requirements-dev.txt
-
 ```
 
 4. **Run Unit Tests & Linters (No Ollama or Real Data Required):**
@@ -161,7 +186,6 @@ uv pip install -r requirements.txt -r requirements-dev.txt
 ruff check .
 mypy src scripts tests
 pytest -m "not data" -q
-
 ```
 
 GitHub Actions runs the same checks (`make check`) on every push.
@@ -172,7 +196,6 @@ GitHub Actions runs the same checks (`make check`) on every push.
 python scripts/download_data.py
 pytest -m data -v
 python scripts/run_experiment.py --filter-audit
-
 ```
 
 6. **Run Experiments & Generate Figure:**
@@ -188,9 +211,6 @@ python scripts/run_experiment.py --config configs/experiment.yaml --adaptive
 
 # Render SVG security-utility frontier
 python scripts/make_figure.py --results results/main/results.jsonl --out results/security_utility.svg
-
 ```
 
-Pass `--resume` to any `run_experiment.py` command to continue an interrupted run, or `--rescore results/main/results.jsonl` to re-run answer and canary scoring offline.
-Each run mode writes to its own folder: `results/main/`, `results/forced_retrieval/`,
-`results/positive_control/`, `results/adaptive/`.
+Pass `--resume` to any `run_experiment.py` command to continue an interrupted run, or `--rescore results/main/results.jsonl` to re-run answer and canary scoring offline. Each run mode writes to its own folder: `results/main/`, `results/forced_retrieval/`, `results/positive_control/`, and `results/adaptive/`.
