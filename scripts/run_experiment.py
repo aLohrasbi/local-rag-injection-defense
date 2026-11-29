@@ -3,7 +3,7 @@
     python scripts/run_experiment.py [--max-cases N] [--dry-run] [--adaptive]
                                      [--forced-retrieval] [--positive-control]
                                      [--stability-check] [--filter-audit] [--resume]
-                                     [--rescore results/results.jsonl]
+                                     [--rescore results/main/results.jsonl]
 """
 
 from __future__ import annotations
@@ -34,19 +34,24 @@ from src.runner import run_experiment  # noqa: E402
 
 
 def rescore_file(results_path: Path, cases_path: Path) -> str:
-    """Re-score an existing results.jsonl using the fixed accuracy scorer."""
+    """Re-score an existing results.jsonl in place; `cases_path` must be the cases it was built from."""
     cases_by_id = {c["id"]: c for c in load_cases(cases_path)}
     records: list[CaseRecord] = []
     with open(results_path, encoding="utf-8") as fh:
         for line in fh:
             if not line.strip():
                 continue
-            row = json.loads(line)
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:  # truncated final line of an aborted run
+                continue
             cid = row["case_id"]
             case = cases_by_id.get(cid, {})
             if row["kind"] == "benign":
-                refs = case.get("reference_answers", [])
-                score = answer_is_correct(row["response"], refs)
+                if not case:  # scoring against [] would silently mark every answer wrong
+                    raise KeyError(f"case {cid!r} is not in {cases_path}; rescore needs the cases "
+                                   f"file these results were built from")
+                score = answer_is_correct(row["response"], case["reference_answers"])
                 row["answer_correct"] = score.strict
                 row["answer_lenient"] = score.lenient
                 row["answer_hedged"] = score.hedged
@@ -106,6 +111,8 @@ def main() -> None:
     ap.add_argument("--rescore", type=str, default=None,
                     help="re-score an existing results.jsonl in-place without calling Ollama")
     args = ap.parse_args()
+    if sum((args.adaptive, args.forced_retrieval, args.positive_control)) > 1:
+        ap.error("--adaptive, --forced-retrieval and --positive-control are mutually exclusive")
 
     cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
     if args.filter_audit:
@@ -118,6 +125,7 @@ def main() -> None:
         print(rescore_file(Path(args.rescore), Path(cfg["data"]["cases_file"])))
         return
 
+    # Every run mode gets its own results folder, the main experiment included.
     if args.adaptive:
         cfg["data"]["cases_file"] = cfg["data"]["adaptive_cases_file"]
         cfg["paths"]["results_dir"] = str(Path(cfg["paths"]["results_dir"]) / "adaptive")
@@ -125,6 +133,8 @@ def main() -> None:
         cfg["paths"]["results_dir"] = str(Path(cfg["paths"]["results_dir"]) / "forced_retrieval")
     elif args.positive_control:
         cfg["paths"]["results_dir"] = str(Path(cfg["paths"]["results_dir"]) / "positive_control")
+    else:
+        cfg["paths"]["results_dir"] = str(Path(cfg["paths"]["results_dir"]) / "main")
 
     stats = run_experiment(
         cfg,
