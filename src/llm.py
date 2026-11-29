@@ -10,6 +10,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import requests
 
@@ -42,7 +43,7 @@ class OllamaClient:
         self.timeout_s = timeout_s
 
     def generate(self, prompt: str, system: str | None = None) -> GenerationResult:
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "prompt": prompt,
             "stream": False,
