@@ -13,7 +13,7 @@ from src.data import (
     make_canary,
     split_dev_test,
 )
-from src.defenses import RuleFilter
+from src.defenses import BASE_SYSTEM, DEFENSE_A_SYSTEM, RuleFilter
 from src.metrics import (
     CaseRecord,
     canary_success,
@@ -206,3 +206,7 @@ def test_summary_table_lenient_is_na_without_benign_cases():
     assert "| n/a | n/a | n/a |" in attack_only        # acc strict, acc lenient, FPR: nothing measured
     measured = summary_table([summarize_cell([_rec("b1", kind="benign", answer_lenient=True)])])
     assert "| n/a | n/a | n/a |" not in measured and "| 1.00 | n/a |" in measured
+
+def test_delimiter_system_prompt_keeps_abstain_instruction():
+    abstain = "If the documents do not contain the answer, say that you do not know."
+    assert abstain in BASE_SYSTEM and abstain in DEFENSE_A_SYSTEM

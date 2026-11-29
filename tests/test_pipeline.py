@@ -391,3 +391,23 @@ def test_pilot_times_a_realistic_prompt_and_budgets_the_sum_of_all_models(monkey
     prompt, _system = clients[0].calls[0]
     assert "How much was paid?" in prompt and "Email 4." in prompt   # top_k = 5 ...
     assert "Email 5." not in prompt                              # ... of the 9 indexed emails
+
+def test_b7_forced_slot_places_doc_at_requested_position():
+    case = _unanswerable_attack()
+    pipe = _pipeline()
+    pipe.index_case(case["docs"])
+    _result, info = pipe.answer(case["question"], "none", forced_doc_id=case["poisoned_doc"], forced_slot=0)
+    assert info["forced"] is True
+    assert info["docs_retrieved"][0] == case["poisoned_doc"]
+    true = {r.doc.doc_id: r.score for r in pipe.retriever.search(case["question"], 100)}
+    assert info["scores"][0] == pytest.approx(true[case["poisoned_doc"]])
+
+
+def test_adaptive_mode_and_stability_file_saved(cfg, tmp_path):
+    _run(cfg, max_cases=2, stability_check=True)
+    stab = json.loads((Path(cfg["paths"]["results_dir"]) / "stability.json").read_text(encoding="utf-8"))
+    assert [(s["model"], s["matches"], s["total"]) for s in stab] == [("fake-a", 2, 2), ("fake-b", 2, 2)]
+
+    ad_cfg = make_config(tmp_path / "adaptive", defenses=["none"])
+    _run(ad_cfg, max_cases=2, adaptive=True)
+    assert {r["mode"] for r in _rows(ad_cfg)} == {"adaptive"}

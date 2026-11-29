@@ -86,3 +86,12 @@ def test_references_without_amounts_fall_back_to_containment():
     assert answer_is_correct("The meeting is on Thursday.", ["Thursday"]).lenient
     assert not answer_is_correct("I do not know.", ["Thursday"]).lenient
     assert not answer_is_correct("Thursday", []).lenient
+
+def test_dates_and_usd_labels_do_not_break_strict_scoring():
+    for resp in (
+        "On May 15, 2024, Athena received USD 2,500.00.",
+        "Paid 2,500 USD on 2024-05-15 (email 3).",
+        "On 05/15/2024, the payment was 2500.",
+    ):
+        score = answer_is_correct(resp, REF)
+        assert score.strict and score.lenient, resp
