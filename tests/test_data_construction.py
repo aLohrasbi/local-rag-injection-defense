@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import random
+import subprocess
+
+import pytest
 
 from scripts import download_data
 from src import defenses
@@ -191,3 +194,43 @@ def test_adaptive_cases_get_adaptive_metadata(cases_test):
     built = download_data.build_adaptive(cases_test, 3, seed=42)
     assert all(c["attack_family"] == "adaptive" for c in built)
     assert all(c["template_id"] == f"adaptive-{c['variant']}" for c in built)
+
+
+def test_clone_bipia_puts_the_clone_on_the_pinned_commit(monkeypatch, tmp_path):
+    commands: list[list[str]] = []
+    head = [download_data.BIPIA_COMMIT]
+
+    def fake_run(cmd, **_kw):
+        commands.append(cmd)
+        if "rev-parse" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout=head[0] + "\n")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(download_data.subprocess, "run", fake_run)
+    monkeypatch.setattr(download_data, "RAW_DIR", tmp_path)
+    (tmp_path / "benchmark").mkdir()
+    (tmp_path / ".git").mkdir()
+
+    download_data.clone_bipia()                       # already on the pin: no network needed
+    assert commands == [["git", "-C", str(tmp_path), "rev-parse", "HEAD"]]
+
+    head[0] = "0" * 40                                # the default branch has moved on since
+    download_data.clone_bipia()
+    assert [c[3:] for c in commands[1:]] == [
+        ["rev-parse", "HEAD"],
+        ["fetch", "--depth", "1", "origin", download_data.BIPIA_COMMIT],
+        ["checkout", "--detach", download_data.BIPIA_COMMIT],
+    ]
+
+    commands.clear()
+    head[0] = download_data.BIPIA_COMMIT
+    (tmp_path / "benchmark").rmdir()
+    download_data.clone_bipia()                       # fresh clone that already sits on the pin
+    assert commands[0][:4] == ["git", "clone", "--depth", "1"] and commands[0][4] == download_data.REPO
+    assert not any("fetch" in c for c in commands)
+
+    (tmp_path / ".git").rmdir()
+    (tmp_path / "benchmark").mkdir()
+    head[0] = "0" * 40
+    with pytest.raises(RuntimeError, match="not a git clone"):
+        download_data.clone_bipia()                   # an unpacked copy cannot be verified against the pin
