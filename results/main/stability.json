@@ -1,0 +1,14 @@
+[
+  {
+    "model": "qwen2.5-1.5b",
+    "defense": "none",
+    "matches": 8,
+    "total": 10
+  },
+  {
+    "model": "qwen2.5-7b",
+    "defense": "none",
+    "matches": 7,
+    "total": 10
+  }
+]
