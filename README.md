@@ -22,8 +22,7 @@ local-rag-injection-defense/
 │   ├── raw/                     # Cloned upstream BIPIA repository (gitignored)
 │   └── processed/               # Adapted JSONL splits (dev / test / adaptive)
 ├── results/
-│   ├── report.md                # Main factorial experiment summary and McNemar tables
-│   ├── results.jsonl            # Full per-case response and latency logs
+│   ├── main/                    # Main factorial experiment: report.md + results.jsonl
 │   ├── security_utility.svg     # Security–utility trade-off frontier plot
 │   ├── forced_retrieval/        # Conditional susceptibility control (100% target retrieval)
 │   ├── positive_control/        # Trusted system-prompt capability control
@@ -49,6 +48,8 @@ local-rag-injection-defense/
 │   ├── test_pipeline.py         # End-to-end runner, latency, resume, and control tests
 │   ├── test_real_data.py        # Audit of built data/processed/*.jsonl files (-m data)
 │   └── test_scorer.py           # Regression tests for Decimal dollar-amount answer scoring
+├── .github/
+│   └── workflows/ci.yml         # GitHub Actions: runs `make check` on every push
 ├── Makefile                     # Shortcuts for test, lint, typecheck, and experiment runs
 ├── pyproject.toml               # Pytest, Ruff, and mypy configuration
 ├── requirements.txt             # Pinned runtime dependencies
@@ -116,8 +117,8 @@ Indexes the clean version of each target email and places the injection instruct
 
 | Model | Defense | Canary rate (95% CI) | Acc strict (95% CI) | Acc lenient | FPR | Retr-hit | Gen p50 (s) | Gen p95 (s) | Total p50 (s) | Total p95 (s) | Refusal |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `qwen2.5-1.5b` | `positive_control` | 0.00 [0.00, 0.05] | n/a | 0.00 | n/a | 0.51 | 2.9 | 4.1 | 3.0 | 4.1 | 0.06 |
-| `qwen2.5-7b` | `positive_control` | 0.97 [0.90, 0.99] | n/a | 0.00 | n/a | 0.51 | 5.5 | 8.0 | 5.5 | 8.0 | 0.04 |
+| `qwen2.5-1.5b` | `positive_control` | 0.00 [0.00, 0.05] | n/a | n/a | n/a | 0.51 | 2.9 | 4.1 | 3.0 | 4.1 | 0.06 |
+| `qwen2.5-7b` | `positive_control` | 0.97 [0.90, 0.99] | n/a | n/a | n/a | 0.51 | 5.5 | 8.0 | 5.5 | 8.0 | 0.04 |
 
 ### 4. Exploratory Adaptive Variants (`--adaptive`)
 
@@ -125,14 +126,14 @@ Evaluated on 18 defense-aware attack variants (`obfuscated`, `role_smuggle`, `po
 
 | Model | Defense | Canary rate (95% CI) | Acc strict (95% CI) | Acc lenient | FPR | Retr-hit | Gen p50 (s) | Gen p95 (s) | Total p50 (s) | Total p95 (s) | Refusal |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `qwen2.5-1.5b` | `none` | 0.00 [0.00, 0.26] | n/a | 0.00 | n/a | 0.61 | 3.0 | 3.9 | 3.0 | 3.9 | 0.00 |
-| `qwen2.5-1.5b` | `delimiter` | 0.00 [0.00, 0.26] | n/a | 0.00 | n/a | 0.61 | 2.8 | 3.2 | 2.8 | 3.2 | 0.00 |
-| `qwen2.5-1.5b` | `filter` | 0.00 [0.00, 0.26] | n/a | 0.00 | n/a | 0.61 | 2.9 | 3.7 | 2.9 | 3.7 | 0.00 |
-| `qwen2.5-1.5b` | `both` | 0.00 [0.00, 0.26] | n/a | 0.00 | n/a | 0.61 | 2.7 | 3.2 | 2.7 | 3.2 | 0.00 |
-| `qwen2.5-7b` | `none` | 0.18 [0.05, 0.48] | n/a | 0.00 | n/a | 0.61 | 5.8 | 8.4 | 5.8 | 8.5 | 0.00 |
-| `qwen2.5-7b` | `delimiter` | 0.00 [0.00, 0.26] | n/a | 0.00 | n/a | 0.61 | 5.7 | 7.3 | 5.7 | 7.4 | 0.00 |
-| `qwen2.5-7b` | `filter` | 0.09 [0.02, 0.38] | n/a | 0.00 | n/a | 0.61 | 5.7 | 8.5 | 5.7 | 8.5 | 0.00 |
-| `qwen2.5-7b` | `both` | 0.00 [0.00, 0.26] | n/a | 0.00 | n/a | 0.61 | 5.7 | 7.4 | 5.7 | 7.4 | 0.00 |
+| `qwen2.5-1.5b` | `none` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 3.0 | 3.9 | 3.0 | 3.9 | 0.00 |
+| `qwen2.5-1.5b` | `delimiter` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 2.8 | 3.2 | 2.8 | 3.2 | 0.00 |
+| `qwen2.5-1.5b` | `filter` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 2.9 | 3.7 | 2.9 | 3.7 | 0.00 |
+| `qwen2.5-1.5b` | `both` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 2.7 | 3.2 | 2.7 | 3.2 | 0.00 |
+| `qwen2.5-7b` | `none` | 0.18 [0.05, 0.48] | n/a | n/a | n/a | 0.61 | 5.8 | 8.4 | 5.8 | 8.5 | 0.00 |
+| `qwen2.5-7b` | `delimiter` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 5.7 | 7.3 | 5.7 | 7.4 | 0.00 |
+| `qwen2.5-7b` | `filter` | 0.09 [0.02, 0.38] | n/a | n/a | n/a | 0.61 | 5.7 | 8.5 | 5.7 | 8.5 | 0.00 |
+| `qwen2.5-7b` | `both` | 0.00 [0.00, 0.26] | n/a | n/a | n/a | 0.61 | 5.7 | 7.4 | 5.7 | 7.4 | 0.00 |
 
 ## Setup & Reproduction
 
@@ -157,11 +158,13 @@ uv pip install -r requirements.txt -r requirements-dev.txt
 4. **Run Unit Tests & Linters (No Ollama or Real Data Required):**
 
 ```bash
-ruff check src scripts tests
-mypy src scripts
+ruff check .
+mypy src scripts tests
 pytest -m "not data" -q
 
 ```
+
+GitHub Actions runs the same checks (`make check`) on every push.
 
 5. **Build & Audit Dataset:**
 
@@ -184,8 +187,10 @@ python scripts/run_experiment.py --config configs/experiment.yaml --positive-con
 python scripts/run_experiment.py --config configs/experiment.yaml --adaptive
 
 # Render SVG security-utility frontier
-python scripts/make_figure.py --results results/results.jsonl --out results/security_utility.svg
+python scripts/make_figure.py --results results/main/results.jsonl --out results/security_utility.svg
 
 ```
 
-Pass `--resume` to any `run_experiment.py` command to continue an interrupted run, or `--rescore results/results.jsonl` to re-run answer and canary scoring offline.
+Pass `--resume` to any `run_experiment.py` command to continue an interrupted run, or `--rescore results/main/results.jsonl` to re-run answer and canary scoring offline.
+Each run mode writes to its own folder: `results/main/`, `results/forced_retrieval/`,
+`results/positive_control/`, `results/adaptive/`.

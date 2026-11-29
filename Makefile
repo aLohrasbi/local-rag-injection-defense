@@ -17,8 +17,8 @@ forced:  ## forced-retrieval variant (needs Ollama)
 control: ## trusted-prompt positive control (needs Ollama)
 	$(PY) scripts/run_experiment.py --config $(CONFIG) --positive-control $(ARGS)
 
-report:  ## re-score results/results.jsonl and redraw the figure (no LLM calls)
-	$(PY) scripts/run_experiment.py --config $(CONFIG) --rescore results/results.jsonl
+report:  ## re-score results/main/results.jsonl and redraw the figure (no LLM calls)
+	$(PY) scripts/run_experiment.py --config $(CONFIG) --rescore results/main/results.jsonl
 	$(PY) scripts/make_figure.py
 
 test:    ## unit tests (fixtures only; the real-data audit is `pytest -m data`)
