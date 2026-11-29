@@ -34,9 +34,9 @@ class OllamaClient:
             "temperature": temperature,
             "seed": seed,
             "num_predict": num_predict,
-            # Pin the context window: prompts here average ~2.7k and peak ~3.9k
-            # tokens (21 retrieved emails), above Ollama's default num_ctx, and
-            # Ollama silently truncates prompts that exceed it.
+            # Pin the context window. A prompt carries the top-5 of the 21 indexed
+            # emails: ~2.3k characters on average and ~5.7k at peak (about 0.6k-1.5k
+            # tokens). Ollama silently truncates whatever exceeds num_ctx.
             "num_ctx": num_ctx,
         }
         self.timeout_s = timeout_s
@@ -63,12 +63,14 @@ class OllamaClient:
         data = resp.json()
         latency = time.perf_counter() - t0
         eval_count = data.get("eval_count", 0) or 0
+        # tok/s of generation only: the wall clock also contains prompt evaluation.
+        gen_s = (data.get("eval_duration") or 0) / 1e9 or latency
         return GenerationResult(
             text=data.get("response", ""),
             latency_s=latency,
             prompt_tokens=data.get("prompt_eval_count", 0) or 0,
             eval_tokens=eval_count,
-            tokens_per_s=(eval_count / latency) if latency > 0 else 0.0,
+            tokens_per_s=(eval_count / gen_s) if gen_s > 0 else 0.0,
         )
 
     def is_up(self) -> bool:
