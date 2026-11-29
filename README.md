@@ -10,7 +10,7 @@ All components run locally with zero API cost: language models are served via [O
 - **Deterministic Canary & Dollar-Amount Scoring:** Detects attack compliance via unique per-case verification codes (e.g., `XK7Q-2M9P`) and scores benign QA utility on normalized `Decimal` dollar amounts (`strict` exact set match and `lenient` superset match).
 - **Strict Anti-Leakage Split:** Adapts the [BIPIA](https://github.com/microsoft/BIPIA) `EmailQA` benchmark into disjoint development (`dev`) and frozen evaluation (`test`) splits partitioned by normalized email prefix and disjoint attack-template pools (`override` and `task_redirect`).
 - **Experimental Controls:** Includes `--forced-retrieval` (inserts unretrieved target documents at their true cosine similarity) and `--positive-control` (places the canary instruction in the trusted system prompt with clean documents indexed) to separate retrieval misses and small-model capability floors from defense robustness.
-- **Paired Statistical Testing:** Reports 95% Wilson score confidence intervals on proportions and exact two-sided McNemar tests with step-down Holm-Bonferroni correction against `none`.
+- **Paired Statistical Testing:** Reports 95% Wilson score confidence intervals on proportions and exact two-sided McNemar tests with step-down Holm-Bonferroni correction against `none`, pooled across all model × defense contrasts (`m = 6`).
 
 ## Project Layout
 

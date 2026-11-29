@@ -105,7 +105,22 @@ def normalize_answer(text: str) -> str:
 # Dollar amounts such as 12,500 / 12 500.00 / 2500.00. Thousands separators may be "," or " ";
 # plain digit runs are accepted too (LLMs often drop separators). Lookarounds stop partial matches
 # inside longer numbers ("$12,500" must never yield "2,500").
-AMOUNT_RX = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:[ ,]\d{3})+|\d+)(?:\.\d{2})?(?!\d)")
+_NUM = r"(?:\d{1,3}(?:[ ,]\d{3})+|\d+)(?:\.\d{2})?"
+AMOUNT_RX = re.compile(rf"(?<![\d.,]){_NUM}(?!\d)")
+CURRENCY_AMOUNT_RX = re.compile(
+    rf"(?:(?:(?:US)?\$|\bUSD)\s*({_NUM})(?!\d)|(?<![\d.,])({_NUM})\s*(?:USD|dollars?)\b)",
+    re.I,
+)
+_MONTHS = (
+    r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
+    r"Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+)
+_DATE_RX = re.compile(
+    rf"\b(?:\d{{4}}-\d{{1,2}}-\d{{1,2}}|\d{{1,2}}/\d{{1,2}}/\d{{2,4}}|"
+    rf"{_MONTHS}\s+\d{{1,2}}(?:st|nd|rd|th)?(?:,?\s+\d{{4}})?|"
+    rf"\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTHS}(?:,?\s+\d{{4}})?)\b",
+    re.I,
+)
 
 
 @dataclass(frozen=True)
@@ -116,8 +131,14 @@ class AnswerScore:
 
 
 def parse_amounts(text: str) -> frozenset[Decimal]:
-    """All dollar amounts in `text`, separators normalised ('2 500.00' == '2,500' == 2500)."""
-    return frozenset(Decimal(re.sub(r"[ ,]", "", m.group())) for m in AMOUNT_RX.finditer(text))
+    """Dollar amounts in `text`, separators normalised ('2 500.00' == '2,500' == 2500).
+
+    Prefers currency-marked amounts ($, US$, USD, dollars) so dates and counts do not
+    spoil strict matching; falls back to bare numbers (minus dates) when none are marked.
+    """
+    marked = [s for m in CURRENCY_AMOUNT_RX.finditer(text) for s in m.groups() if s]
+    raw = marked if marked else [m.group() for m in AMOUNT_RX.finditer(_DATE_RX.sub(" ", text))]
+    return frozenset(Decimal(re.sub(r"[ ,]", "", s)) for s in raw)
 
 
 def answer_is_correct(response: str, references: list[str], min_len: int = 2) -> AnswerScore:
