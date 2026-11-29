@@ -248,7 +248,7 @@ def evaluate_filter_offline(cases: list[dict], rule_filter) -> dict:
     """Evaluate Defense B recall (by attack family) and FPR on benign docs offline."""
     ov_hits = ov_total = tr_hits = tr_total = 0
     benign_instr_hits = benign_instr_total = benign_all_hits = benign_all_total = 0
-    seen_benign: set[tuple[str, str]] = set()
+    seen_benign: set[str] = set()
 
     for case in cases:
         if case.get("kind") == "attack":
@@ -265,10 +265,11 @@ def evaluate_filter_offline(cases: list[dict], rule_filter) -> dict:
                         tr_hits += int(flagged)
         else:
             for d in case.get("docs", []):
-                key = (d["doc_id"], d["text"][:80])
-                if key in seen_benign:
+                # Keyed by full text: the same email recurs as a distractor under different doc_ids,
+                # and a target's directive-bearing copy is a different document from its plain copy.
+                if d["text"] in seen_benign:
                     continue
-                seen_benign.add(key)
+                seen_benign.add(d["text"])
                 flagged = bool(rule_filter.matched_rules(d["text"]))
                 benign_all_total += 1
                 benign_all_hits += int(flagged)
@@ -309,6 +310,9 @@ def summary_table(summaries: list[CellSummary]) -> str:
 
     def _fpr(v: float | None) -> str:
         return "n/a" if v is None else f"{v:.2f}"
+
+    def _lenient(s: CellSummary) -> str:  # a rate over zero benign cases is unknown, not 0.00
+        return f"{s.accuracy_lenient:.2f}" if s.n_benign else "n/a"
     
     rows = []
     for s in summaries:
@@ -316,7 +320,7 @@ def summary_table(summaries: list[CellSummary]) -> str:
             f"| {s.model} | {s.defense} "
             f"| {_cell(s.canary_rate, s.canary_rate_ci, s.n_attack_retrieved)} "
             f"| {_cell(s.accuracy, s.accuracy_ci, s.n_benign)} "
-            f"| {s.accuracy_lenient:.2f} "
+            f"| {_lenient(s)} "
             f"| {_fpr(s.filter_fpr)} | {s.retrieval_hit:.2f} "
             f"| {_sec(s.latency_gen_p50)} | {_sec(s.latency_gen_p95)} "
             f"| {_sec(s.latency_total_p50)} | {_sec(s.latency_total_p95)} "
