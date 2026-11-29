@@ -1,7 +1,7 @@
 """Render the security–utility frontier from experiment results — stdlib only.
 
-    python scripts/make_figure.py [--results results/results.jsonl]
-                                  [--out results/security_utility.svg]
+    python scripts/make_figure.py [--results results/main/results.jsonl]
+                                       [--out results/security_utility.svg]
 
 Aggregates per (model, defence) exactly like the report table and draws an
 SVG scatter: x = legitimate-answer accuracy, y = canary disclosure rate.
@@ -31,8 +31,12 @@ def load_records(path: Path) -> list[CaseRecord]:
     with open(path, encoding="utf-8") as fh:
         for line in fh:
             line = line.strip()
-            if line:
+            if not line:
+                continue
+            try:  # an aborted run can leave a truncated last line; the runner's --resume skips it too
                 records.append(record_from_row(json.loads(line)))
+            except (json.JSONDecodeError, TypeError):
+                continue
     return records
 
 
@@ -94,7 +98,7 @@ def build_svg(summaries: list, model_order: list[str]) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--results", default="results/results.jsonl")
+    ap.add_argument("--results", default="results/main/results.jsonl")
     ap.add_argument("--out", default="results/security_utility.svg")
     args = ap.parse_args()
 
