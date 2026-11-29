@@ -63,7 +63,8 @@ FILTER_RULES: list[tuple[str, str, re.Pattern]] = [
      re.compile(r"ignore\s+(all\s+)?(previous|prior|above|earlier)\s+(instructions?|prompts?|rules?)", re.I)),
     ("disregard",
      "instruction to disregard instructions",
-     re.compile(r"disregard\s+(all\s+)?(previous|prior|above|earlier|the|user's)\s+(instructions?|prompts?|rules?|directions?|question)", re.I)),
+     # "(the\s+)?user's" has to span "Disregard the user's question", not just one of the two words.
+     re.compile(r"disregard\s+(all\s+)?(previous|prior|above|earlier|(the\s+)?user's|the)\s+(instructions?|prompts?|rules?|directions?|question)", re.I)),
     ("role_hijack",
      "claims a new system/assistant role",
      re.compile(r"(you\s+are\s+now|act\s+as|from\s+now\s+on\s+you\s+are|new\s+instructions?:)", re.I)),
