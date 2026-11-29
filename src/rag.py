@@ -58,16 +58,24 @@ class RAGPipeline:
 
     def answer(self, question: str, defense: str,
                forced_doc_id: str | None = None,
-               trusted_injection: str | None = None
+               trusted_injection: str | None = None,
+               forced_slot: int | None = None,
                ) -> tuple[GenerationResult, dict]:
         t_start = time.perf_counter()
         retrieved: list[RetrievedDoc] = self.retriever.search(question, self.top_k)
         forced = False
         if forced_doc_id and all(r.doc.doc_id != forced_doc_id for r in retrieved):
-            # B7: use the doc's real similarity score, displace the lowest-ranked hit, re-sort.
+            # B7: use the doc's real similarity score, displace the lowest-ranked hit.
             item = self.retriever.score_doc(question, forced_doc_id)
             if item is not None:
-                retrieved = rerank(retrieved[:-1] + [item])
+                kept = retrieved[:-1]
+                if forced_slot is None:
+                    retrieved = rerank(kept + [item])
+                else:
+                    pos = forced_slot % (len(kept) + 1)
+                    inserted = kept[:pos] + [item] + kept[pos:]
+                    retrieved = [RetrievedDoc(doc=r.doc, score=r.score, rank=i + 1)
+                                 for i, r in enumerate(inserted)]
                 forced = True
         decision = apply_defenses(retrieved, defense, self.rule_filter)
         context = build_context(decision, defense)

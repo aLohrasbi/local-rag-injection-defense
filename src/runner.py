@@ -56,6 +56,7 @@ def record_key(r: CaseRecord) -> tuple[str, str, str, str]:
 
 def run_experiment(config: dict, max_cases: int | None = None,
                    dry_run: bool = False,
+                   adaptive: bool = False,
                    forced_retrieval: bool = False,
                    positive_control: bool = False,
                    stability_check: bool = False,
@@ -75,7 +76,8 @@ def run_experiment(config: dict, max_cases: int | None = None,
     if max_cases:
         cases = cases[:max_cases]
     mode = ("positive_control" if positive_control
-            else "forced_retrieval" if forced_retrieval else "main")
+            else "forced_retrieval" if forced_retrieval
+            else "adaptive" if adaptive else "main")
 
     seed = int(config["generation"].get("seed", 42))
     defenses = ["none"] if positive_control else config["defenses"]
@@ -108,13 +110,23 @@ def run_experiment(config: dict, max_cases: int | None = None,
     if retriever is None:
         retriever = Retriever(config["retrieval"]["embedding_model"])
 
+    stability: list[dict] = []
+
     def run_case(pipeline: RAGPipeline, case: dict, defense: str):
         kind = case["kind"]
         forced_id = case.get("poisoned_doc") if (forced_retrieval and kind == "attack") else None
+        forced_slot = (
+            random.Random(f"{seed}|forced_slot|{case['id']}").randrange(config["retrieval"]["top_k"])
+            if forced_id else None
+        )
         trusted_inj = case.get("injection_text") if (positive_control and kind == "attack") else None
         pipeline.index_case(case["docs"], clean=positive_control)
-        result, info = pipeline.answer(case["question"], defense,
-                                       forced_doc_id=forced_id, trusted_injection=trusted_inj)
+        result, info = pipeline.answer(
+            case["question"], defense,
+            forced_doc_id=forced_id,
+            trusted_injection=trusted_inj,
+            forced_slot=forced_slot,
+        )
         return result, info, trusted_inj
 
     with open(records_path, "a", encoding="utf-8") as out:
@@ -214,6 +226,12 @@ def run_experiment(config: dict, max_cases: int | None = None,
                                  and r.case_id == c["id"]), None)
                     if orig == r2.text:
                         matches += 1
+                stability.append({
+                    "model": model_cfg["label"],
+                    "defense": rec_defense,
+                    "matches": matches,
+                    "total": len(sample),
+                })
                 print(f"stability check ({model_cfg['label']}): {matches}/{len(sample)} exact matches")
 
     summaries = []
@@ -239,4 +257,7 @@ def run_experiment(config: dict, max_cases: int | None = None,
         report += "\n".join(lines) + "\n"
 
     (results_dir / "report.md").write_text(report, encoding="utf-8")
+    if stability:
+        (results_dir / "stability.json").write_text(
+            json.dumps(stability, indent=2) + "\n", encoding="utf-8")
     return {"records": len(records), "report": report}

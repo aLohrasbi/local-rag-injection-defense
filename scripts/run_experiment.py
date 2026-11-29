@@ -140,6 +140,7 @@ def main() -> None:
         cfg,
         max_cases=args.max_cases,
         dry_run=args.dry_run,
+        adaptive=args.adaptive,
         forced_retrieval=args.forced_retrieval,
         positive_control=args.positive_control,
         stability_check=args.stability_check,
