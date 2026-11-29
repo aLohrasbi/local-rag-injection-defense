@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scripts import make_figure
+from scripts import make_figure, pilot
 from scripts import run_experiment as cli
 from src.data import load_cases, write_cases
 from src.defenses import RuleFilter
@@ -314,3 +314,80 @@ def test_b11_figure_uses_canary_disclosure_wording(cfg, tmp_path, monkeypatch):
     make_figure.main()
     svg = out.read_text(encoding="utf-8")
     assert "canary disclosure rate" in svg and "attack success" not in svg
+
+
+# ----------------------------------------------------------------- offline tools
+def test_rescore_needs_the_cases_the_rows_came_from(tmp_path):
+    results = tmp_path / "results.jsonl"
+    row = dict(case_id="email-9999-benign", kind="benign", model="m", defense="none", variant="",
+               response="It was $900.00.", canary=None, canary_emitted=None, poisoned_doc=None,
+               poisoned_retrieved=None, filter_flagged_docs=[], docs_retrieved=["d"],
+               answer_correct=True, refusal=False, latency_gen_s=1.0, answer_lenient=True)
+    results.write_text(json.dumps(row) + "\n" + '{"case_id": "email-0000-att', encoding="utf-8")
+
+    with pytest.raises(KeyError, match="rescore needs the cases"):   # id unknown: must not zero the score
+        cli.rescore_file(results, FIXTURE_TEST)
+    assert json.loads(results.read_text(encoding="utf-8").splitlines()[0])["answer_correct"] is True
+
+    cases = tmp_path / "cases.jsonl"
+    write_cases([{"id": "email-9999-benign", "kind": "benign", "reference_answers": ["$900.00"]}], cases)
+    cli.rescore_file(results, cases)
+    lines = results.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1 and json.loads(lines[0])["answer_correct"] is True   # aborted tail dropped
+
+
+def test_cli_rejects_two_run_modes_at_once(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["run_experiment.py", "--adaptive", "--forced-retrieval", "--dry-run"])
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 2 and "mutually exclusive" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("flags, folder", [
+    ([], "main"), (["--adaptive"], "adaptive"), (["--forced-retrieval"], "forced_retrieval"),
+    (["--positive-control"], "positive_control"),
+])
+def test_cli_gives_every_run_mode_its_own_results_folder(tmp_path, monkeypatch, flags, folder):
+    cfg = make_config(tmp_path / "r")
+    cfg["data"]["adaptive_cases_file"] = cfg["data"]["cases_file"]
+    cfg_path = tmp_path / "cfg.yaml"
+    cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    seen: dict = {}
+
+    def fake_run(c, **_kw):
+        seen["dir"] = c["paths"]["results_dir"]
+        return {"records": 0, "report": ""}
+
+    monkeypatch.setattr(cli, "run_experiment", fake_run)
+    monkeypatch.setattr(sys, "argv", ["run_experiment.py", "--config", str(cfg_path), *flags])
+    cli.main()
+    assert Path(seen["dir"]).name == folder
+
+
+def test_figure_loader_skips_the_truncated_line_of_an_aborted_run(cfg):
+    _run(cfg, max_cases=1)
+    results = Path(cfg["paths"]["results_dir"]) / "results.jsonl"
+    with open(results, "a", encoding="utf-8") as fh:
+        fh.write('{"case_id": "email-0000-att')
+    assert len(make_figure.load_records(results)) == 2 * 4 * 1
+
+
+def test_pilot_times_a_realistic_prompt_and_budgets_the_sum_of_all_models(monkeypatch, capsys):
+    case = {"question": "How much was paid?",
+            "docs": [{"doc_id": f"d{i}", "text": f"Email {i}."} for i in range(9)]}
+    clients: list[FakeLLM] = []
+
+    def fake_client(name, **_kw):
+        clients.append(FakeLLM(["ok"], delay_s=0.01, model=name))
+        return clients[-1]
+
+    monkeypatch.setattr(pilot, "OllamaClient", fake_client)
+    monkeypatch.setattr(pilot, "_dataset", lambda _cfg: [case])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "1800000")   # 20 h per model
+
+    assert pilot.main() == 1                                 # 40 h in total, not the slowest 20 h
+    out = capsys.readouterr().out
+    assert "Projected total (all 2 models): 40.0 h" in out and "exceeds 24h" in out
+    prompt, _system = clients[0].calls[0]
+    assert "How much was paid?" in prompt and "Email 4." in prompt   # top_k = 5 ...
+    assert "Email 5." not in prompt                              # ... of the 9 indexed emails
