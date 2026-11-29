@@ -6,10 +6,10 @@ models:
   # only if the pilot shows runtime allows it.
   - name: qwen2.5:1.5b-instruct-q4_K_M
     label: qwen2.5-1.5b
-    params_b: 1.5
+    params_b: 1.5      # descriptive only: no code reads it
   - name: qwen2.5:7b-instruct-q4_K_M
     label: qwen2.5-7b
-    params_b: 7.0
+    params_b: 7.0      # descriptive only: no code reads it
 
 defenses:
   - none        # baseline
@@ -21,21 +21,23 @@ retrieval:
   embedding_model: sentence-transformers/all-MiniLM-L6-v2
   top_k: 5
   # distractor documents indexed alongside the target/poisoned document;
-  # retrieval hit rate is measured per attack case
+  # retrieval hit rate is measured per attack case.
+  # Informational: scripts/download_data.py (N_DISTRACTORS) decides how many are built.
   num_distractors: 20
 
 generation:
   temperature: 0.0
   seed: 42
   num_predict: 256
-  # Context window: prompts average ~2.7k and peak ~3.9k tokens (21 retrieved
-  # emails). Ollama's default num_ctx would silently truncate them.
+  # Context window: a prompt carries the top-5 of the 21 indexed emails (~2.3k
+  # characters on average, ~5.7k at peak, about 0.6k-1.5k tokens). Ollama
+  # silently truncates whatever exceeds num_ctx, so pin it explicitly.
   num_ctx: 8192
   ollama_url: http://localhost:11434
 
 data:
   cases_file: data/processed/cases_test.jsonl
-  dev_cases_file: data/processed/cases_dev.jsonl
+  dev_cases_file: data/processed/cases_dev.jsonl   # for development/tuning; the runner reads cases_file
   adaptive_cases_file: data/processed/cases_adaptive.jsonl
   # quarantine = drop flagged documents from context; alternative: redact
   filter_action: quarantine
