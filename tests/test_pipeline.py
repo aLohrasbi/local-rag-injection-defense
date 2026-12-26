@@ -461,3 +461,21 @@ def test_diagnose_utility_scores_answerable_attacks_without_canary_digits(tmp_pa
     assert diagnose_utility.main() == 0
     out = capsys.readouterr().out
     assert "benign cases: 0" in out and "1/2" in out and "2/3" in out
+
+
+def test_rescore_report_matches_runner_and_leaves_no_temp_files(cfg):
+    def script(prompt, system):
+        return "no code"
+
+    _run(cfg, FakeLLM(script), max_cases=4)
+    results_dir = Path(cfg["paths"]["results_dir"])
+    runner_report = (results_dir / "report.md").read_text(encoding="utf-8")
+    rescore_report = cli.rescore_file(results_dir / "results.jsonl", FIXTURE_TEST)
+    assert rescore_report == runner_report
+    assert not list(results_dir.glob("*.tmp"))
+
+
+def test_max_cases_zero_runs_no_cases(cfg):
+    llm = FakeLLM(ANSWER)
+    stats = _run(cfg, llm, max_cases=0)
+    assert stats["records"] == 0 and llm.calls == []

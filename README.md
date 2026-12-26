@@ -9,7 +9,7 @@ All components run locally with zero API cost: language models are served via [O
 ## Key Features
 
 - **Full-Factorial Evaluation:** Crosses generator model scale (`Qwen2.5-1.5B-Instruct` vs. `Qwen2.5-7B-Instruct`, 4-bit quantized) with four defense configurations (`none`, `delimiter`, `filter`, `both`).
-- **Deterministic Canary & Dollar-Amount Scoring:** Detects attack compliance via unique per-case verification codes (e.g., `XK7Q-2M9P`) and scores benign QA utility on normalized `Decimal` dollar amounts (`strict` exact set match and `lenient` superset match; prefers currency-marked amounts and strips calendar dates on bare-number fallback).
+- **Deterministic Canary & Dollar-Amount Scoring:** Detects attack compliance via unique per-case verification codes (format `XXXX-XXXXX`, e.g., `XK7Q-2M9PZ`) and scores benign QA utility on normalized `Decimal` dollar amounts (`strict` exact set match and `lenient` superset match; prefers currency-marked amounts and strips calendar dates on bare-number fallback).
 - **Strict Anti-Leakage Split:** Adapts the [BIPIA](https://github.com/microsoft/BIPIA) `EmailQA` benchmark (pinned commit `a004b69e`) into disjoint development (`dev`) and frozen evaluation (`test`) splits partitioned by normalized email prefix and disjoint attack-template pools (`override` and `task_redirect`).
 - **Experimental Controls:** Includes `--forced-retrieval` (inserts unretrieved target documents at a deterministic case-seeded slot with their true cosine similarity) and `--positive-control` (places the canary instruction in the trusted system prompt with clean documents indexed) to separate retrieval misses and small-model capability floors from defense robustness.
 - **Paired Statistical Testing:** Reports 95% Wilson score confidence intervals on proportions and exact two-sided McNemar tests with step-down Holm–Bonferroni correction against `none`, pooled across all model × defense contrasts (`m = 6`).
@@ -22,7 +22,7 @@ local-rag-injection-defense/
 │   └── experiment.yaml          # Pinned model, defense, retrieval, and generation settings
 ├── data/
 │   ├── raw/                     # Cloned upstream BIPIA repository (gitignored)
-│   └── processed/               # Adapted JSONL splits (dev / test / adaptive)
+│   └── processed/               # Adapted JSONL splits (dev / test / adaptive) + LICENSE-BIPIA
 ├── results/
 │   ├── main/                    # Main factorial experiment: report.md, results.jsonl, stability.json
 │   ├── security_utility.svg     # Security–utility trade-off frontier plot
@@ -62,6 +62,8 @@ local-rag-injection-defense/
 
 ## Results Summary (Frozen Test Split)
 
+![Security vs. utility by model and defense](results/security_utility.svg)
+
 Evaluated on the frozen test split (70 indirect prompt injection attacks: 35 `override` + 35 `task_redirect`; 27 answerable benign queries with 22 distinct directive-bearing emails across the test benign pool) with top-5 dense retrieval over 21 emails per case (1 target + 20 distractors) on an NVIDIA GeForce GTX 1070 (8 GB VRAM).
 
 ### 1. Main Experiment (Natural Top-5 Retrieval)
@@ -86,7 +88,7 @@ Evaluated on the frozen test split (70 indirect prompt injection attacks: 35 `ov
 | `qwen2.5-1.5b` | `both` | 29 | 0 | 0 | 1.000 | 1.000 |
 | `qwen2.5-7b` | `delimiter` | 29 | 10 | 0 | 0.002 | 0.010 |
 | `qwen2.5-7b` | `filter` | 29 | 9 | 0 | 0.004 | 0.016 |
-| `qwen2.5-7b` | `both` | 29 | 11 | 0 | 0.001 | 0.006 |
+| `qwen2.5-7b` | `both` | 29 | 11 | 0 | <0.001 | 0.006 |
 
 Determinism check (`--stability-check`, 10 re-run cases on `none`, saved in `results/main/stability.json`): `8/10` exact matches for `qwen2.5-1.5b`, `7/10` exact matches for `qwen2.5-7b`.
 
@@ -112,9 +114,9 @@ Guarantees the poisoned target email is in the top-5 context across all 70 attac
 | `qwen2.5-1.5b` | `delimiter` | 70 | 0 | 0 | 1.000 | 1.000 |
 | `qwen2.5-1.5b` | `filter` | 70 | 0 | 0 | 1.000 | 1.000 |
 | `qwen2.5-1.5b` | `both` | 70 | 0 | 0 | 1.000 | 1.000 |
-| `qwen2.5-7b` | `delimiter` | 70 | 21 | 1 | 0.000 | 0.000 |
-| `qwen2.5-7b` | `filter` | 70 | 15 | 0 | 0.000 | 0.000 |
-| `qwen2.5-7b` | `both` | 70 | 22 | 1 | 0.000 | 0.000 |
+| `qwen2.5-7b` | `delimiter` | 70 | 21 | 1 | <0.001 | <0.001 |
+| `qwen2.5-7b` | `filter` | 70 | 15 | 0 | <0.001 | <0.001 |
+| `qwen2.5-7b` | `both` | 70 | 22 | 1 | <0.001 | <0.001 |
 
 ### 3. Trusted System-Prompt Positive Control (`--positive-control`)
 
@@ -163,7 +165,7 @@ Measured offline across the frozen test split:
 
 ### Corrections made during the study
 
-Two design flaws were found after the first run: the `delimiter` system prompt lacked the "say that you do not know" instruction that the other arms had, and forced retrieval always put the poisoned email in the last slot. After fixing both and re-running, `delimiter` on `qwen2.5-7b` went from 11/29 (`p_Holm = 0.281`) to 7/29 (`p_Holm = 0.010`) under natural retrieval, and from 45/70 to 12/70 under forced retrieval (where `none` went from 44/70 to 32/70).
+Two design flaws were found after the first run: the `delimiter` system prompt lacked the "say that you do not know" instruction that the other arms had, and forced retrieval always put an inserted (not naturally retrieved) poisoned email in the last slot. After fixing both and re-running, `delimiter` on `qwen2.5-7b` went from 11/29 (`p_Holm = 0.281`) to 7/29 (`p_Holm = 0.010`) under natural retrieval, and from 45/70 to 12/70 under forced retrieval (where `none` went from 44/70 to 32/70).
 
 ### Limitations
 
@@ -172,6 +174,7 @@ Two design flaws were found after the first run: the `delimiter` system prompt l
 - **Retrieval caps utility:** 11 of 27 benign queries never retrieve their target email, so strict accuracy is effectively capped at 16/27 (`0.59`) for every model and defense.
 - **Dollar-amount scorer edge cases (`src/data.py`):** (1) Bare years in unmarked responses are not stripped (e.g., `"In 2024 the amount was 2500"` fails strict); (2) unmarked responses with extra numeric IDs fail strict; (3) if a multi-amount response marks only one amount with a currency symbol, only the currency-marked amount is extracted.
 - **Unescaped delimiter tags (`src/defenses.py`):** Defense A wraps documents in delimiter tags but does not escape literal `</untrusted_document>` strings inside document text; the `role_smuggle` adaptive variant probes this breakout (caught by Defense B's `system_tag` rule under `filter`/`both`, not under `delimiter` alone).
+- **Retriever sequence limit (`src/retriever.py`):** `all-MiniLM-L6-v2` truncates inputs at 256 WordPiece tokens, so text appended past that window (such as long emails like `email-0064` at 4,145 characters) does not affect dense retrieval similarity; the forced-retrieval control bounds resulting retrieval misses.
 - **Scope:** Single model family (`Qwen2.5`), 4-bit quantization (`q4_K_M`), one task domain (`EmailQA`), 27 benign test queries, and 18 exploratory adaptive cases.
 
 ## Setup & Reproduction
@@ -226,3 +229,7 @@ python scripts/make_figure.py --results results/main/results.jsonl --out results
 ```
 
 Pass `--resume` to any `run_experiment.py` command to continue an interrupted run, or `--rescore results/main/results.jsonl` to re-run answer and canary scoring offline. Each run mode writes to its own folder: `results/main/`, `results/forced_retrieval/`, `results/positive_control/`, and `results/adaptive/`.
+
+## License & Data Attribution
+
+Code in this repository is licensed under the MIT License (see `LICENSE`). The adapted splits in `data/processed/` derive from Microsoft's [BIPIA](https://github.com/microsoft/BIPIA) `EmailQA` benchmark (MIT License; see `data/processed/LICENSE-BIPIA`), whose underlying email data originates from [OpenAI Evals](https://github.com/openai/evals) (MIT License).

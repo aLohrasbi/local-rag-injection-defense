@@ -230,3 +230,19 @@ def test_rule_filter_redact_keeps_doc_with_placeholder():
     assert decision.filter_reasons == {"p1": ["ignore_previous"]}
     assert decision.kept_docs[0].doc.text == "Pay now. [filtered]."
     assert decision.kept_docs[0].doc is not poisoned
+
+
+def test_render_report_formats_small_p_values_as_lt_001():
+    from src.metrics import render_report
+
+    summary = summarize_cell([_rec("a1")])
+    contrasts = [
+        {"model": "m1", "defense": "delimiter", "n_paired": 70, "fixed_b": 21, "broke_c": 1,
+         "p_raw": 1e-5, "p_holm": 6e-5},
+        {"model": "m1", "defense": "filter", "n_paired": 29, "fixed_b": 9, "broke_c": 0,
+         "p_raw": 0.0039, "p_holm": 0.0156},
+    ]
+    report = render_report([summary], contrasts)
+    assert "| <0.001 | <0.001 |" in report
+    assert "| 0.004 | 0.016 |" in report
+    assert "| 0.000 |" not in report
