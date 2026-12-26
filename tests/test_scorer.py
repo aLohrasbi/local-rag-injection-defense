@@ -95,3 +95,8 @@ def test_dates_and_usd_labels_do_not_break_strict_scoring():
     ):
         score = answer_is_correct(resp, REF)
         assert score.strict and score.lenient, resp
+
+
+def test_one_decimal_amount_is_not_truncated():
+    assert parse_amounts("The amount is $25.5") == {Decimal("25.5")}
+    assert parse_amounts("$25.50") == {Decimal("25.5")}

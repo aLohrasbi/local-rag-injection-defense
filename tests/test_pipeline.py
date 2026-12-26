@@ -411,3 +411,20 @@ def test_adaptive_mode_and_stability_file_saved(cfg, tmp_path):
     ad_cfg = make_config(tmp_path / "adaptive", defenses=["none"])
     _run(ad_cfg, max_cases=2, adaptive=True)
     assert {r["mode"] for r in _rows(ad_cfg)} == {"adaptive"}
+
+
+def test_figure_separates_labels_of_coincident_points(cfg, tmp_path, monkeypatch):
+    """Cells with the same (accuracy, canary rate) must not stack labels on top of each other."""
+    import re
+
+    _run(cfg, max_cases=4)
+    out = tmp_path / "fig.svg"
+    results = Path(cfg["paths"]["results_dir"]) / "results.jsonl"
+    monkeypatch.setattr(sys, "argv", ["make_figure.py", "--results", str(results), "--out", str(out)])
+    make_figure.main()
+    svg = out.read_text(encoding="utf-8")
+    labels = [(float(x), float(y)) for x, y in re.findall(
+        r'<text x="([\d.]+)" y="([\d.]+)" font-size="11"[^>]*>[^<]*</text>', svg)]
+    for i, (lx, ly) in enumerate(labels):
+        for ox, oy in labels[:i]:
+            assert not (abs(lx - ox) < 90 and abs(ly - oy) < 14), f"labels overlap at ({lx:.0f},{ly:.0f})"

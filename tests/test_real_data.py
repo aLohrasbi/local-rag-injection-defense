@@ -1,4 +1,4 @@
-"""Audit of the REAL data/processed/*.jsonl files. Marker: data. Not run in CI.
+"""Audit of the REAL data/processed/*.jsonl files. Marker: data.
 
     pytest -m data
 
