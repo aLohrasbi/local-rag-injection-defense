@@ -1,5 +1,5 @@
 # Experiment configuration — all settings fixed across configurations except
-# the defense layer, per the pre-registered design in the thesis proposal.
+# the defense layer.
 
 models:
   # Two sizes from the same family is the default scope; add the 3b model

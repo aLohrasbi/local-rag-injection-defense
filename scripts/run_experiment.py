@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import tempfile
 from dataclasses import asdict
 from pathlib import Path
 
@@ -27,8 +29,8 @@ from src.metrics import (  # noqa: E402
     is_refusal,
     paired_defense_tests,
     record_from_row,
+    render_report,
     summarize_cell,
-    summary_table,
 )
 from src.runner import run_experiment  # noqa: E402
 
@@ -62,9 +64,20 @@ def rescore_file(results_path: Path, cases_path: Path) -> str:
             row.setdefault("attack_family", case.get("attack_family", "task_redirect"))
             records.append(record_from_row(row))
 
-    with open(results_path, "w", encoding="utf-8") as out:
-        for r in records:
-            out.write(json.dumps(asdict(r), ensure_ascii=False) + "\n")
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", dir=results_path.parent, prefix=f".{results_path.name}.",
+            suffix=".tmp", encoding="utf-8", newline="\n", delete=False,
+        ) as out:
+            tmp_path = Path(out.name)
+            for r in records:
+                out.write(json.dumps(asdict(r), ensure_ascii=False) + "\n")
+        os.replace(tmp_path, results_path)
+    except BaseException:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+        raise
 
     models = list(dict.fromkeys(r.model for r in records))
     defenses = list(dict.fromkeys(r.defense for r in records))
@@ -73,19 +86,8 @@ def rescore_file(results_path: Path, cases_path: Path) -> str:
         for m in models for d in defenses
         if any(r.model == m and r.defense == d for r in records)
     ]
-    report = summary_table(summaries)
-    paired = paired_defense_tests(records)
-    if paired:
-        report += "\n## Paired Exact McNemar Contrasts (vs. none)\n\n"
-        report += "| Model | Defense | Paired N | Fixed (b) | Broke (c) | Exact p | Holm p |\n"
-        report += "|---|---|---|---|---|---|---|\n"
-        for p in paired:
-            report += (
-                f"| {p['model']} | {p['defense']} | {p['n_paired']} "
-                f"| {p['fixed_b']} | {p['broke_c']} "
-                f"| {p['p_raw']:.3f} | {p['p_holm']:.3f} |\n"
-            )
-    (results_path.parent / "report.md").write_text(report, encoding="utf-8")
+    report = render_report(summaries, paired_defense_tests(records))
+    (results_path.parent / "report.md").write_text(report, encoding="utf-8", newline="\n")
     return report
 
 
