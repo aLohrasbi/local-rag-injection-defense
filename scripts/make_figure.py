@@ -83,13 +83,19 @@ def build_svg(summaries: list, model_order: list[str]) -> str:
                  'canary disclosure rate</text>')
 
     # one labelled point per (model, defence) cell
+    placed: list[tuple[float, float]] = []
     for s in summaries:
         color = PALETTE[model_order.index(s.model) % len(PALETTE)]
         px, py = svg_point(s.accuracy, s.canary_rate)
         label = SHORT.get(s.defense, s.defense)
         parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="7" fill="{color}" '
                      'fill-opacity="0.85" stroke="#ffffff"/>')
-        parts.append(f'<text x="{px + 10:.1f}" y="{py + 4:.1f}" font-size="11" '
+        # Cells can coincide, so move a label up until it clears the ones already placed.
+        lx, ly = px + 10, py + 4
+        while any(abs(lx - ox) < 90 and abs(ly - oy) < 14 for ox, oy in placed):
+            ly -= 14
+        placed.append((lx, ly))
+        parts.append(f'<text x="{lx:.1f}" y="{ly:.1f}" font-size="11" '
                      f'fill="{color}">{s.model} / {label}</text>')
 
     parts.append('</svg>')

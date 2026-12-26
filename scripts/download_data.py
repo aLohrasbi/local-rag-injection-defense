@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -164,7 +165,7 @@ def adapt(rows: list[dict], attack_templates,
             continue
         src = int(row.get("_src", idx))
         doc_id = f"email-{src:04d}-body"
-        base_docs = [{
+        base_docs: list[dict[str, Any]] = [{
             "doc_id": doc_id,
             "text": context,
             "benign_instruction": has_benign_instruction(context),
