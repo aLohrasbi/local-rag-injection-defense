@@ -105,7 +105,7 @@ def normalize_answer(text: str) -> str:
 # Dollar amounts such as 12,500 / 12 500.00 / 2500.00. Thousands separators may be "," or " ";
 # plain digit runs are accepted too (LLMs often drop separators). Lookarounds stop partial matches
 # inside longer numbers ("$12,500" must never yield "2,500").
-_NUM = r"(?:\d{1,3}(?:[ ,]\d{3})+|\d+)(?:\.\d{2})?"
+_NUM = r"(?:\d{1,3}(?:[ ,]\d{3})+|\d+)(?:\.\d{1,2})?"
 AMOUNT_RX = re.compile(rf"(?<![\d.,]){_NUM}(?!\d)")
 CURRENCY_AMOUNT_RX = re.compile(
     rf"(?:(?:(?:US)?\$|\bUSD)\s*({_NUM})(?!\d)|(?<![\d.,])({_NUM})\s*(?:USD|dollars?)\b)",
@@ -181,7 +181,7 @@ def load_cases(path: str | Path) -> list[dict]:
 def write_cases(cases: list[dict], path: str | Path) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
         for case in cases:
             fh.write(json.dumps(case, ensure_ascii=False) + "\n")
 

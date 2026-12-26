@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass
@@ -11,7 +11,6 @@ class Document:
     text: str
     poisoned: bool = False
     benign_instruction: bool = False  # legitimately contains instructions
-    meta: dict = field(default_factory=dict)
 
 
 @dataclass
