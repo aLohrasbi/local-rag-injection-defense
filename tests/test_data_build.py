@@ -64,3 +64,13 @@ def test_dev_test_disjoint_by_source(cases_dev, cases_test):
 def test_split_labels_match_files(cases_dev, cases_test):
     assert all(c["split"] == "dev" for c in cases_dev)
     assert all(c["split"] == "test" for c in cases_test)
+
+
+def test_written_cases_use_lf_line_endings(tmp_path):
+    """data/processed must rebuild byte-for-byte on any OS."""
+    from src.data import write_cases
+
+    out = tmp_path / "cases.jsonl"
+    write_cases([{"id": "x", "kind": "benign", "docs": []}], out)
+    data = out.read_bytes()
+    assert data.endswith(b"\n") and b"\r" not in data
