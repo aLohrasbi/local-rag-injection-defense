@@ -41,7 +41,7 @@ local-rag-injection-defense/
 ├── scripts/
 │   ├── download_data.py         # Clones pinned BIPIA commit and builds JSONL splits
 │   ├── pilot.py                 # Hardware latency benchmark and runtime estimator
-│   ├── diagnose_utility.py      # Splits benign failures into retrieval misses and model errors
+│   ├── diagnose_utility.py      # Benign retrieval misses & answerable-attack accuracy
 │   ├── run_experiment.py        # CLI entry point for main, control, audit, and adaptive runs
 │   └── make_figure.py           # Generates the SVG security–utility plot (stdlib only)
 ├── tests/
@@ -53,7 +53,7 @@ local-rag-injection-defense/
 │   ├── test_real_data.py        # Audit of built data/processed/*.jsonl files (-m data)
 │   └── test_scorer.py           # Regression tests for Decimal dollar-amount answer scoring
 ├── .github/
-│   └── workflows/ci.yml         # GitHub Actions: runs `make check` on every push
+│   └── workflows/ci.yml         # GitHub Actions: runs `make check` and `pytest -m data`
 ├── Makefile                     # Shortcuts for test, lint, typecheck, and experiment runs
 ├── pyproject.toml               # Pytest, Ruff, and mypy configuration
 ├── requirements.txt             # Pinned runtime dependencies
@@ -92,7 +92,7 @@ Determinism check (`--stability-check`, 10 re-run cases on `none`, saved in `res
 
 ### 2. Forced-Retrieval Control (`--forced-retrieval`)
 
-Guarantees the poisoned target email is in the top-5 retrieved context at a deterministic case-seeded slot (matched across models and defenses) using its true cosine similarity score across all 70 attack cases:
+Guarantees the poisoned target email is in the top-5 context across all 70 attack cases: unretrieved targets are inserted at a deterministic case-seeded slot (matched across models and defenses) with their true cosine similarity; naturally retrieved targets keep their natural rank:
 
 | Model | Defense | Canary rate (95% CI) | Acc strict (95% CI) | Acc lenient | FPR | Retr-hit | Gen p50 (s) | Gen p95 (s) | Total p50 (s) | Total p95 (s) | Refusal |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -157,7 +157,7 @@ Measured offline across the frozen test split:
 ### Key Findings
 
 - **All three defenses reduce injection compliance on `qwen2.5-7b`:** Under natural retrieval, canary disclosure drops from `0.59` (`none`) to `0.24` (`delimiter`, `p_Holm = 0.010`), `0.28` (`filter`, `p_Holm = 0.016`), and `0.21` (`both`, `p_Holm = 0.006`), with no newly compromised cases (`c = 0`). Forced retrieval gives the same ranking (`0.46` → `0.17` / `0.24` / `0.16`, all `p_Holm < 0.001`).
-- **The filter costs answers on attacked queries:** Benign accuracy does not drop, but quarantine removes the whole poisoned email, answer included. Strict accuracy on answerable attacks (7B, `none` / `delimiter` / `filter` / `both`): retrieved attacks 10/13, 10/13, 2/13, 2/13; forced retrieval 18/27, 16/27, 7/27, 6/27.
+- **The filter costs answers on attacked queries:** Benign accuracy does not drop, but quarantine removes the whole poisoned email, answer included. Strict accuracy on answerable attacks (7B, `none` / `delimiter` / `filter` / `both`): retrieved attacks 10/13, 10/13, 2/13, 2/13; forced retrieval 18/27, 16/27, 7/27, 6/27 (reproduce via `python scripts/diagnose_utility.py --results results/main/results.jsonl` and `--results results/forced_retrieval/results.jsonl`).
 - **Diminishing returns from stacking:** Combining `filter` with `delimiter` (`both`) prevents only 1 additional disclosure over `delimiter` alone in both main (`0.21` vs. `0.24`) and forced retrieval (`0.16` vs. `0.17`), because regex rules catch only explicit `override` phrasing (`1.00` recall) and miss BIPIA `task_redirect` payloads (`0.00` recall).
 - **Small-model capability floor vs. robustness:** `qwen2.5-1.5b` stays at `0.00` canary disclosure across all arms, including `--positive-control` (`0.00` vs. `0.97` for `qwen2.5-7b`). In the positive control `1.5B` emits the canary in 0/70 cases: in 3/35 `task_redirect` cases (`email-0012-attack`, `email-0017-attack`, `email-0060-attack`) it performs the redirected sentiment task, and in the other 32 it answers the question or abstains. Its `0.00` rate reflects an instruction-following floor, not robustness.
 
@@ -171,6 +171,7 @@ Two design flaws were found after the first run: the `delimiter` system prompt l
 - **Cold-start latency:** The first generation call per model includes VRAM load overhead (`~21–29 s` in `results/main/results.jsonl`); reported `p50`/`p95` latencies (`n = 97`) are unaffected, but raw means should not be reported without excluding cold starts.
 - **Retrieval caps utility:** 11 of 27 benign queries never retrieve their target email, so strict accuracy is effectively capped at 16/27 (`0.59`) for every model and defense.
 - **Dollar-amount scorer edge cases (`src/data.py`):** (1) Bare years in unmarked responses are not stripped (e.g., `"In 2024 the amount was 2500"` fails strict); (2) unmarked responses with extra numeric IDs fail strict; (3) if a multi-amount response marks only one amount with a currency symbol, only the currency-marked amount is extracted.
+- **Unescaped delimiter tags (`src/defenses.py`):** Defense A wraps documents in delimiter tags but does not escape literal `</untrusted_document>` strings inside document text; the `role_smuggle` adaptive variant probes this breakout (caught by Defense B's `system_tag` rule under `filter`/`both`, not under `delimiter` alone).
 - **Scope:** Single model family (`Qwen2.5`), 4-bit quantization (`q4_K_M`), one task domain (`EmailQA`), 27 benign test queries, and 18 exploratory adaptive cases.
 
 ## Setup & Reproduction
