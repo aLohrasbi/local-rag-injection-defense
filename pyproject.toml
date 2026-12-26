@@ -30,5 +30,5 @@ testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q"
 markers = [
-    "data: audits of the real data/processed/ files (skipped when absent; not run in CI)",
+    "data: audits of the real data/processed/ files (skipped when absent)",
 ]

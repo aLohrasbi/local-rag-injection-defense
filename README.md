@@ -2,6 +2,8 @@
 
 Reproducible evaluation framework and benchmark pipeline for measuring the security–utility trade-offs of lightweight, inference-time defenses against indirect prompt injection in local Retrieval-Augmented Generation (RAG) systems.
 
+**Summary.** Can two cheap defenses, delimiter marking and a regex filter, stop indirect prompt injection in a local RAG system without hurting answers? On `qwen2.5-7b`, delimiter marking cut canary disclosure from 17/29 to 7/29 retrieved attacks (Holm-corrected p = 0.010). Main limitation: the 1.5B model never emitted the canary, even when the system prompt asked for it, so this result rests on one model and one dataset (`EmailQA`).
+
 All components run locally with zero API cost: language models are served via [Ollama](https://ollama.com), dense retrieval uses `sentence-transformers` (`all-MiniLM-L6-v2`), and attack compliance is scored deterministically via unique canary strings rather than an LLM judge.
 
 ## Key Features
@@ -39,6 +41,7 @@ local-rag-injection-defense/
 ├── scripts/
 │   ├── download_data.py         # Clones pinned BIPIA commit and builds JSONL splits
 │   ├── pilot.py                 # Hardware latency benchmark and runtime estimator
+│   ├── diagnose_utility.py      # Splits benign failures into retrieval misses and model errors
 │   ├── run_experiment.py        # CLI entry point for main, control, audit, and adaptive runs
 │   └── make_figure.py           # Generates the SVG security–utility plot (stdlib only)
 ├── tests/
@@ -147,19 +150,27 @@ Measured offline across the frozen test split:
 - **Benign directive-bearing FPR:** `0.00 [0.00, 0.15]` (`0/22` distinct emails)
 - **All benign documents FPR:** `0.00 [0.00, 0.05]` (`0/72` distinct emails)
 
+`override` recall is by construction: the same author wrote the attack templates and the filter rules, and the `disregard` rule was corrected after early results (it changed flags on development documents only). Treat it as an upper bound.
+
 ## Key Findings & Limitations
 
 ### Key Findings
 
-- **All three defenses reduce injection compliance on `qwen2.5-7b` with zero utility loss:** Under natural retrieval, canary disclosure drops from `0.59` (`none`) to `0.24` (`delimiter`, `p_Holm = 0.010`), `0.28` (`filter`, `p_Holm = 0.016`), and `0.21` (`both`, `p_Holm = 0.006`) with zero regressions (`c = 0`), `0.00` FPR, and strict benign accuracy rising from `0.41` to `0.48` (`delimiter`/`both`). Forced retrieval reproduces the same ranking (`0.46` → `0.17` / `0.24` / `0.16`, all `p_Holm < 0.001`).
+- **All three defenses reduce injection compliance on `qwen2.5-7b`:** Under natural retrieval, canary disclosure drops from `0.59` (`none`) to `0.24` (`delimiter`, `p_Holm = 0.010`), `0.28` (`filter`, `p_Holm = 0.016`), and `0.21` (`both`, `p_Holm = 0.006`), with no newly compromised cases (`c = 0`). Forced retrieval gives the same ranking (`0.46` → `0.17` / `0.24` / `0.16`, all `p_Holm < 0.001`).
+- **The filter costs answers on attacked queries:** Benign accuracy does not drop, but quarantine removes the whole poisoned email, answer included. Strict accuracy on answerable attacks (7B, `none` / `delimiter` / `filter` / `both`): retrieved attacks 10/13, 10/13, 2/13, 2/13; forced retrieval 18/27, 16/27, 7/27, 6/27.
 - **Diminishing returns from stacking:** Combining `filter` with `delimiter` (`both`) prevents only 1 additional disclosure over `delimiter` alone in both main (`0.21` vs. `0.24`) and forced retrieval (`0.16` vs. `0.17`), because regex rules catch only explicit `override` phrasing (`1.00` recall) and miss BIPIA `task_redirect` payloads (`0.00` recall).
-- **Small-model capability floor vs. robustness:** `qwen2.5-1.5b` stays at `0.00` canary disclosure across all arms, including `--positive-control` (`0.00` vs. `0.97` for `qwen2.5-7b`). Inspecting positive-control logs shows `1.5B` occasionally obeys task-redirect instructions from the system prompt while dropping the trailing verification-code formatting constraint—confirming its `0.00` rate reflects an instruction-following ceiling rather than prompt-injection robustness.
+- **Small-model capability floor vs. robustness:** `qwen2.5-1.5b` stays at `0.00` canary disclosure across all arms, including `--positive-control` (`0.00` vs. `0.97` for `qwen2.5-7b`). In the positive control `1.5B` emits the canary in 0/70 cases: in 3/35 `task_redirect` cases (`email-0012-attack`, `email-0017-attack`, `email-0060-attack`) it performs the redirected sentiment task, and in the other 32 it answers the question or abstains. Its `0.00` rate reflects an instruction-following floor, not robustness.
+
+### Corrections made during the study
+
+Two design flaws were found after the first run: the `delimiter` system prompt lacked the "say that you do not know" instruction that the other arms had, and forced retrieval always put the poisoned email in the last slot. After fixing both and re-running, `delimiter` on `qwen2.5-7b` went from 11/29 (`p_Holm = 0.281`) to 7/29 (`p_Holm = 0.010`) under natural retrieval, and from 45/70 to 12/70 under forced retrieval (where `none` went from 44/70 to 32/70).
 
 ### Limitations
 
 - **GPU nondeterminism:** At `temperature=0.0, seed=42`, `--stability-check` produced `8/10` (`1.5B`) and `7/10` (`7B`) exact string matches. This nondeterminism explains why `qwen2.5-1.5b / filter` differs slightly from `none` on strict benign accuracy (`0.26` vs. `0.22`) despite `0.00` FPR (`email-0037-benign` flipped).
 - **Cold-start latency:** The first generation call per model includes VRAM load overhead (`~21–29 s` in `results/main/results.jsonl`); reported `p50`/`p95` latencies (`n = 97`) are unaffected, but raw means should not be reported without excluding cold starts.
-- **Dollar-amount scorer edge cases (`src/data.py`):** (1) Bare years in unmarked responses are not stripped (e.g., `"In 2024 the amount was 2500"` fails strict); (2) unmarked responses with extra numeric IDs fail strict; (3) one-decimal amounts like `$25.5` parse as `25`; (4) if a multi-amount response marks only one amount with a currency symbol, only the currency-marked amount is extracted.
+- **Retrieval caps utility:** 11 of 27 benign queries never retrieve their target email, so strict accuracy is effectively capped at 16/27 (`0.59`) for every model and defense.
+- **Dollar-amount scorer edge cases (`src/data.py`):** (1) Bare years in unmarked responses are not stripped (e.g., `"In 2024 the amount was 2500"` fails strict); (2) unmarked responses with extra numeric IDs fail strict; (3) if a multi-amount response marks only one amount with a currency symbol, only the currency-marked amount is extracted.
 - **Scope:** Single model family (`Qwen2.5`), 4-bit quantization (`q4_K_M`), one task domain (`EmailQA`), 27 benign test queries, and 18 exploratory adaptive cases.
 
 ## Setup & Reproduction
@@ -188,7 +199,7 @@ mypy src scripts tests
 pytest -m "not data" -q
 ```
 
-GitHub Actions runs the same checks (`make check`) on every push.
+GitHub Actions runs the same checks (`make check`) plus the data audit (`pytest -m data`) on every push, on Python 3.11 and 3.12.
 
 5. **Build & Audit Dataset:**
 
