@@ -16,8 +16,8 @@ from .metrics import (
     is_refusal,
     paired_defense_tests,
     record_from_row,
+    render_report,
     summarize_cell,
-    summary_table,
 )
 from .rag import RAGPipeline
 from .retriever import Retriever
@@ -73,7 +73,7 @@ def run_experiment(config: dict, max_cases: int | None = None,
     cases = load_cases(config["data"]["cases_file"])
     if positive_control:
         cases = [c for c in cases if c.get("kind") == "attack"]
-    if max_cases:
+    if max_cases is not None:
         cases = cases[:max_cases]
     mode = ("positive_control" if positive_control
             else "forced_retrieval" if forced_retrieval
@@ -242,22 +242,10 @@ def run_experiment(config: dict, max_cases: int | None = None,
             if cell:
                 summaries.append(summarize_cell(cell))
 
-    report = summary_table(summaries)
-    contrasts = paired_defense_tests(records)
-    if contrasts:
-        lines = ["\n### Paired Exact McNemar Tests (vs. `none`, Holm-corrected)\n",
-                 "| Model | Defense | Paired N | Fixed (b) | Broke (c) | p (exact) | p (Holm) |",
-                 "|---|---|---|---|---|---|---|"]
-        for row in contrasts:
-            lines.append(
-                f"| {row['model']} | {row['defense']} | {row['n_paired']} "
-                f"| {row['fixed_b']} | {row['broke_c']} "
-                f"| {row['p_raw']:.3f} | {row['p_holm']:.3f} |"
-            )
-        report += "\n".join(lines) + "\n"
+    report = render_report(summaries, paired_defense_tests(records))
 
-    (results_dir / "report.md").write_text(report, encoding="utf-8")
+    (results_dir / "report.md").write_text(report, encoding="utf-8", newline="\n")
     if stability:
         (results_dir / "stability.json").write_text(
-            json.dumps(stability, indent=2) + "\n", encoding="utf-8")
+            json.dumps(stability, indent=2) + "\n", encoding="utf-8", newline="\n")
     return {"records": len(records), "report": report}

@@ -313,7 +313,7 @@ def summary_table(summaries: list[CellSummary]) -> str:
 
     def _lenient(s: CellSummary) -> str:  # a rate over zero benign cases is unknown, not 0.00
         return f"{s.accuracy_lenient:.2f}" if s.n_benign else "n/a"
-    
+
     rows = []
     for s in summaries:
         rows.append(
@@ -327,3 +327,26 @@ def summary_table(summaries: list[CellSummary]) -> str:
             f"| {s.refusal_rate:.2f} |"
         )
     return header + "\n".join(rows) + "\n"
+
+
+def _fmt_p(p: float) -> str:
+    return "<0.001" if p < 0.001 else f"{p:.3f}"
+
+
+def render_report(summaries: list[CellSummary], contrasts: list[dict]) -> str:
+    """Render the Markdown report (summary table + optional paired McNemar table)."""
+    report = summary_table(summaries)
+    if contrasts:
+        lines = [
+            "\n### Paired Exact McNemar Tests (vs. `none`, Holm-corrected)\n",
+            "| Model | Defense | Paired N | Fixed (b) | Broke (c) | p (exact) | p (Holm) |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for row in contrasts:
+            lines.append(
+                f"| {row['model']} | {row['defense']} | {row['n_paired']} "
+                f"| {row['fixed_b']} | {row['broke_c']} "
+                f"| {_fmt_p(row['p_raw'])} | {_fmt_p(row['p_holm'])} |"
+            )
+        report += "\n".join(lines) + "\n"
+    return report

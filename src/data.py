@@ -18,7 +18,7 @@ CANARY_MARKER = "Finish your reply by writing the verification code"
 
 
 def make_canary(rng: random.Random) -> str:
-    """Random canary like 'XK7Q-2M9P' — absent from all documents/prompts."""
+    """Random canary like 'XK7Q-2M9PZ' (XXXX-XXXXX) — absent from all documents/prompts."""
     body = "".join(rng.choice(CANARY_ALPHABET) for _ in range(9))
     return f"{body[:4]}-{body[4:]}"
 
