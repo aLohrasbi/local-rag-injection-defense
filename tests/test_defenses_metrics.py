@@ -250,5 +250,7 @@ def test_render_report_formats_small_p_values_as_lt_001():
 
 def test_filter_rules_do_not_match_inside_words():
     for text in ("Please sign the contract as soon as possible.", "Attached is the impact assessment.",
-                 "Laptop priority list attached.", "Blueprint the instructions for the team."):
+                 "Laptop priority list attached.", "Blueprint the instructions for the team.",
+                 "Instructions for the airport transfer are below.", "Instructions for the modelling team.",
+                 "Ecosystem note: the survey starts Monday.", "You can override otherwise."):
         assert RuleFilter().matched_rules(text) == [], text
