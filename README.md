@@ -216,6 +216,9 @@ python scripts/run_experiment.py --filter-audit
 6. **Run Experiments & Generate Figure:**
 
 ```bash
+# Move the published results aside first (runner refuses to overwrite existing results.jsonl)
+mv results results_published
+
 # Main factorial experiment + 10-case determinism check
 python scripts/run_experiment.py --config configs/experiment.yaml --stability-check
 
