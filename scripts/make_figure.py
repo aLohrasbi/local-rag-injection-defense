@@ -122,6 +122,11 @@ def main() -> None:
     for r in records:
         cells.setdefault((r.model, r.defense), []).append(r)
     summaries = [summarize_cell(recs) for _key, recs in cells.items()]
+    # Cells without benign cases have no accuracy, so they cannot be placed on the x axis.
+    summaries = [s for s in summaries if s.n_benign]
+    if not summaries:
+        print(f"no benign cases in {path}: there is no accuracy to plot")
+        raise SystemExit(1)
     model_order = sorted({s.model for s in summaries})
 
     out = Path(args.out)
