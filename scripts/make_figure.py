@@ -28,7 +28,7 @@ SHORT = {"none": "none", "delimiter": "delim", "filter": "filter", "both": "A+B"
 
 def load_records(path: Path) -> list[CaseRecord]:
     records = []
-    with open(path, encoding="utf-8") as fh:
+    with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
             line = line.strip()
             if not line:
