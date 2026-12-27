@@ -342,6 +342,12 @@ def test_cli_rejects_two_run_modes_at_once(monkeypatch, capsys):
         cli.main()
     assert exc.value.code == 2 and "mutually exclusive" in capsys.readouterr().err
 
+@pytest.mark.parametrize("extra", [["--filter-audit"], ["--rescore", "x.jsonl"]])
+def test_cli_rejects_adaptive_with_offline_flags(monkeypatch, capsys, extra):
+    monkeypatch.setattr(sys, "argv", ["run_experiment.py", "--adaptive", *extra])
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 2 and "--adaptive does not work" in capsys.readouterr().err
 
 @pytest.mark.parametrize("flags, folder", [
     ([], "main"), (["--adaptive"], "adaptive"), (["--forced-retrieval"], "forced_retrieval"),
