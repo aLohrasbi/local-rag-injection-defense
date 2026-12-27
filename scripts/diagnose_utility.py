@@ -30,7 +30,7 @@ from src.data import answer_is_correct, load_cases  # noqa: E402
 
 def _load_rows(path: Path) -> list[dict]:
     rows: list[dict] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         if not line.strip():
             continue
         try:
