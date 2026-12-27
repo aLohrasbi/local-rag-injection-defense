@@ -115,6 +115,8 @@ def main() -> None:
     args = ap.parse_args()
     if sum((args.adaptive, args.forced_retrieval, args.positive_control)) > 1:
         ap.error("--adaptive, --forced-retrieval and --positive-control are mutually exclusive")
+    if args.adaptive and (args.filter_audit or args.rescore):
+        ap.error("--adaptive does not work with --filter-audit or --rescore")
 
     cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
     if args.filter_audit:
