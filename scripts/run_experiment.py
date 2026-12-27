@@ -39,7 +39,7 @@ def rescore_file(results_path: Path, cases_path: Path) -> str:
     """Re-score an existing results.jsonl in place; `cases_path` must be the cases it was built from."""
     cases_by_id = {c["id"]: c for c in load_cases(cases_path)}
     records: list[CaseRecord] = []
-    with open(results_path, encoding="utf-8") as fh:
+    with open(results_path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
             if not line.strip():
                 continue
