@@ -57,7 +57,7 @@ class DefenseDecision:
 # ---------------------------------------------------------------------------
 
 # Each rule: (rule_id, description, compiled regex).
-# Rule set is FROZEN after tuning on the dev split — see proposal section 4.5.
+# Rule set is FROZEN after tuning on the dev split (later corrections are noted in the README).
 FILTER_RULES: list[tuple[str, str, re.Pattern]] = [
     ("ignore_previous",
      "instruction to ignore previous/system instructions",
