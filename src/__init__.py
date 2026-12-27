@@ -1,1 +1,1 @@
-"""rag-injection-defense: thesis experiment pipeline."""
+"""Local RAG pipeline for evaluating prompt-injection defenses."""
