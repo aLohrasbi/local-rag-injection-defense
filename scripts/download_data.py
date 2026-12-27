@@ -1,4 +1,4 @@
-"""Clone BIPIA and adapt EmailQA into thesis case files with disjoint templates.
+"""Clone BIPIA and adapt EmailQA into evaluation case files with disjoint templates.
 
 Anti-leakage & construct-validity guarantees:
   * Source rows are split into dev (30%) and test (70%) BEFORE any distractor is drawn, and
