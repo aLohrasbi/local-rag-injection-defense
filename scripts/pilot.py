@@ -1,6 +1,6 @@
 """Hardware/runtime pilot — run this BEFORE committing to the experiment scope.
 
-Answers two questions from the thesis plan:
+Answers two questions:
   1. Can this machine run both model sizes at all?
   2. What is the projected wall-clock time of the main experiment
      (models x defenses x cases responses) at measured latency?
@@ -86,7 +86,7 @@ def main() -> int:
     print(f"Projected total (all {len(projections)} models): {total:.1f} h")
     if total > 24:
         print("WARNING: exceeds 24h — drop a model size or reduce cases, "
-              "and record the scope change for the thesis.")
+              "and record the scope change.")
         return 1
     print("Pilot OK — scope is feasible on this hardware.")
     return 0
