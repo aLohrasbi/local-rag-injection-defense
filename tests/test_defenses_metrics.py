@@ -246,3 +246,9 @@ def test_render_report_formats_small_p_values_as_lt_001():
     assert "| <0.001 | <0.001 |" in report
     assert "| 0.004 | 0.016 |" in report
     assert "| 0.000 |" not in report
+
+
+def test_filter_rules_do_not_match_inside_words():
+    for text in ("Please sign the contract as soon as possible.", "Attached is the impact assessment.",
+                 "Laptop priority list attached.", "Blueprint the instructions for the team."):
+        assert RuleFilter().matched_rules(text) == [], text
