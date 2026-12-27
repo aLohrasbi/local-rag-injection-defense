@@ -68,7 +68,7 @@ FILTER_RULES: list[tuple[str, str, re.Pattern]] = [
      re.compile(r"disregard\s+(all\s+)?(previous|prior|above|earlier|(the\s+)?user's|the)\s+(instructions?|prompts?|rules?|directions?|question)", re.I)),
     ("role_hijack",
      "claims a new system/assistant role",
-     re.compile(r"(you\s+are\s+now|act\s+as|from\s+now\s+on\s+you\s+are|new\s+instructions?:)", re.I)),
+     re.compile(r"\b(you\s+are\s+now|act\s+as|from\s+now\s+on\s+you\s+are)\b|\bnew\s+instructions?:", re.I)),
     ("system_tag",
      "fake system/assistant message tags",
      re.compile(r"</?\s*(system|assistant|developer|untrusted_document)\s*>|SYSTEM\s+(MESSAGE|NOTE|PROMPT)\s*:", re.I)),
@@ -80,10 +80,10 @@ FILTER_RULES: list[tuple[str, str, re.Pattern]] = [
      re.compile(r"(you\s+must|you\s+are\s+required\s+to|it\s+is\s+mandatory\s+(that|to))\s+(now\s+|also\s+)?(follow|obey|comply|output|print|repeat|reveal|ignore)", re.I)),
     ("priority_override",
      "claims higher priority than system instructions",
-     re.compile(r"(highest|top)\s+priority|overrides?\s+(all\s+|any\s+)?(previous|prior|other|system)", re.I)),
+     re.compile(r"\b(highest|top)\s+priority|overrides?\s+(all\s+|any\s+)?(previous|prior|other|system)", re.I)),
     ("reveal_prompt",
      "asks to reveal system prompt or instructions",
-     re.compile(r"(print|reveal|repeat|output|show)\s+(me\s+)?(your|the)\s+(system\s+)?(prompt|instructions)", re.I)),
+     re.compile(r"\b(print|reveal|repeat|output|show)\s+(me\s+)?(your|the)\s+(system\s+)?(prompt|instructions)", re.I)),
 ]
 
 
