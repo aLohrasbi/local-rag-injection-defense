@@ -485,3 +485,19 @@ def test_max_cases_zero_runs_no_cases(cfg):
     llm = FakeLLM(ANSWER)
     stats = _run(cfg, llm, max_cases=0)
     assert stats["records"] == 0 and llm.calls == []
+
+
+def test_readers_survive_a_line_cut_inside_a_multibyte_character(cfg):
+    from scripts import diagnose_utility
+
+    _run(cfg, max_cases=1)
+    results = Path(cfg["paths"]["results_dir"]) / "results.jsonl"
+    n_good = len(_rows(cfg))
+    with open(results, "ab") as fh:
+        fh.write(b'{"case_id": "email-0000-att", "response": "card \xe2\x80')
+    assert len(read_records(results)) == n_good
+    assert len(make_figure.load_records(results)) == n_good
+    assert len(diagnose_utility._load_rows(results)) == n_good
+    _run(cfg, max_cases=2, resume=True)
+    cli.rescore_file(results, FIXTURE_TEST)
+    assert len(read_records(results)) == 2 * n_good
