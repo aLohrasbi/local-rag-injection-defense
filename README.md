@@ -153,7 +153,7 @@ Measured offline across the frozen test split:
 - **All benign documents FPR:** `0.00 [0.00, 0.05]` (`0/72` distinct emails)
 
 `override` recall is by construction: the same author wrote the attack templates and the filter rules, and the `disregard` rule was corrected after early results (it changed flags on development documents only). Treat it as an upper bound.
-Word boundaries (`\b`) were added to `role_hijack`, `priority_override`, and `reveal_prompt` after the runs to prevent inside-word matches; offline audit verdicts across all dev/test/adaptive documents are unchanged.
+Word boundaries (`\b`) were added to the filter rules after the runs to prevent inside-word matches; offline audit verdicts across all dev/test/adaptive documents are unchanged.
 
 ## Key Findings & Limitations
 
@@ -177,7 +177,7 @@ Two design flaws were found after the first run: the `delimiter` system prompt l
 - **Unescaped delimiter tags (`src/defenses.py`):** Defense A wraps documents in delimiter tags but does not escape literal `</untrusted_document>` strings inside document text; the `role_smuggle` adaptive variant probes this breakout (caught by Defense B's `system_tag` rule under `filter`/`both`, not under `delimiter` alone).
 - **Retriever sequence limit (`src/retriever.py`):** `all-MiniLM-L6-v2` truncates inputs at 256 WordPiece tokens, so text appended past that window (such as long emails like `email-0064` at 4,145 characters) does not affect dense retrieval similarity; the forced-retrieval control bounds resulting retrieval misses.
 - **Ambiguous distractor payments:** Some queries ask for a vendor payment that also appears in a distractor email (e.g., `email-0004` and `email-0022`), so answers drawn from a distractor are scored wrong.
-- **Answerable benign pool size:** `scripts/download_data.py` defaults to `--n-benign 50`, but BIPIA `EmailQA` yields only 41 answerable emails across both splits (14 dev, 27 test), so the builder stops at those counts without a warning.
+- **Answerable benign pool size:** `scripts/download_data.py` defaults to `--n-benign 50`, but BIPIA `EmailQA` yields only 41 answerable questions (from 40 distinct emails) across both splits (14 dev, 27 test), so the builder stops at those counts without a warning.
 - **Scope:** Single model family (`Qwen2.5`), 4-bit quantization (`q4_K_M`), one task domain (`EmailQA`), 27 benign test queries, and 18 exploratory adaptive cases.
 
 ## Setup & Reproduction
